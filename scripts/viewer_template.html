@@ -78,7 +78,7 @@ const L=/*LIBRARY*/null,$=i=>document.getElementById(i),MAX=6;
 const HEAT=[[.40,.62,.86],[.36,.78,.55],[.95,.78,.30],[.90,.36,.30]],A=L.change_levels,HTXT=[`${A[0]} to ${A[1]} ${L.unit}`,`${A[1]} to ${A[2]}`,`${A[2]} to ${A[3]}`,`over ${A[3]}`];
 const SPOTS=[{name:'Upper',from:0,to:.35},{name:'Middle',from:.33,to:.67},{name:'Lower',from:.65,to:1}];
 const VIEWS={Front:[0,0],Back:[180,0],Side:[90,0],Tilted:[35,20],Top:[0,89.9],Bottom:[0,-89.9]};
-const S={sel:[],open:0,yaw:0,pitch:0,roll:0,t:[0,0,0],span:200,tool:'turn',mode:'side',split:.5,chg:false,light:135,cut:0};
+const S={sel:[],open:-1,yaw:0,pitch:0,roll:0,t:[0,0,0],span:200,tool:'turn',mode:'side',split:.5,chg:false,light:135,cut:0};
 const cv=$('c'),gl=cv.getContext('webgl2',{antialias:true,powerPreference:'high-performance'});
 const say=t=>{$('msg').textContent=t};
 if(L.line_up!=='top')$('lay').textContent='Lay down';
@@ -235,7 +235,7 @@ function fit(a=0,b=1){const R=rot(),lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9];let any
 let spot=[0,1];const shut=new Set();let allNotes=false;const refit=()=>fit(...spot);
 let shown=0;
 /* each model appears as soon as it is ready; if the ticks change meanwhile, the newer call takes over */
-async function show(){const me=++shown;controls();say(S.sel.length?'':'Tick a version to see it.');
+async function show(){const me=++shown;controls();say(S.sel.length?'':S.open<0?'Choose a model from the list.':'Tick a version to see it.');
  const use=()=>{const all=Object.values(ready).flat(),used=S.sel.map(s=>ready[s.m]?.[s.v]).filter(Boolean);let kept=0;for(const g of all)if(g.va&&!used.includes(g)&&++kept>4)g.free();for(const g of used)g.build();dress(used);refit();draw()};
  try{use();await Promise.all([...new Set(S.sel.map(s=>s.m))].filter(m=>!ready[m]).map(async m=>{await load(m);if(me===shown)use()}))}
  catch(e){console.error(e);if(me===shown&&!S.sel.some(s=>down[s.m]?.err)){say('Could not open this model: '+why(e));report('could not show: '+why(e))}}}
@@ -245,7 +245,7 @@ function btn(box,name,fn){const b=document.createElement('button');b.textContent
 function controls(){list();const two=S.sel.length===2;$('slide').disabled=!two;$('slide').title=two?'':'Tick exactly two versions';if(!two)S.mode='side';
  press($('side'),S.mode==='side');press($('slide'),S.mode==='slide');const can=S.sel.some(s=>L.models[s.m].versions[s.v].p>=0&&L.models[s.m].changes);$('chg').disabled=!can;$('chg').title=can?'':'Tick a version that was made from another';if(!can)S.chg=false;press($('chg'),S.chg);press($('lay'),!!S.roll);
  const g=$('spots');while(g.children.length>1)g.lastChild.remove();
- for(const s of[{name:'Whole',from:0,to:1},...(L.models[S.sel[0]?.m??S.open].spots||SPOTS)])press(btn(g,s.name,()=>{spot=[s.from,s.to];refit();controls()}),spot[0]===s.from&&spot[1]===s.to);
+ for(const s of[{name:'Whole',from:0,to:1},...(L.models[S.sel[0]?.m??S.open]?.spots||SPOTS)])press(btn(g,s.name,()=>{spot=[s.from,s.to];refit();controls()}),spot[0]===s.from&&spot[1]===s.to);
  for(const b of $('views').querySelectorAll('button')){const v=VIEWS[b.textContent];press(b,Math.abs(v[0]-S.yaw)<.1&&Math.abs(v[1]-S.pitch)<.1)}
  const e=$('legend');e.hidden=!S.chg;if(!e.childNodes.length){e.append('Surface moved');HEAT.forEach((c,i)=>{const k=document.createElement('i');k.style.background=`rgb(${c.map(x=>x*255|0)})`;e.append(k,HTXT[i])})}}
 function list(){const box=$('list'),f=document.activeElement?.dataset?.k;box.replaceChildren();L.models.forEach((M,m)=>{
@@ -336,5 +336,6 @@ if(L.server){const sync=async()=>{if(!document.hidden)try{flush();if(await api('
 else try{N=JSON.parse(localStorage.getItem(KEY))||[];notes()}catch{}
 let size='';new ResizeObserver(()=>{const s=cv.clientWidth+'x'+cv.clientHeight;if(s!==size){size=s;refit();draw()}}).observe($('stage'));
 $('built').textContent='Built '+L.built+'. Tick up to six versions, from any model, to compare them.';
-if(gl){const n=L.models[0].versions.length;const w=L.models[0].now;S.sel=n>1&&w?[{m:0,v:0},{m:0,v:w}]:[{m:0,v:w}];show()}
+/* nothing opens by itself: the user chooses a model. On a phone the list is a drawer, so it starts open */
+if(gl){show();if(matchMedia('(max-width:820px)').matches)$('lib').classList.add('on')}
 </script></body></html>

@@ -17,7 +17,9 @@ const sum=(n,bit)=>{let a=0,b=0;for(let t=0;t<n;t++){const h=[0,1,2].map(k=>{let
 const click=n=>js(`[...document.querySelectorAll('button')].find(b=>b.textContent===${JSON.stringify(n)}).click()`);
 let bad=0;const ok=(n,c,x='')=>{if(!c)bad++;console.log(c?'ok  ':'FAIL',n,x)};
 try{await cdp('Runtime.enable');await cdp('Network.enable');await cdp('Page.enable');await size(1500,900);
- const t0=Date.now();await cdp('Page.navigate',{url:web?html:pathToFileURL(path.resolve(html)).href});for(let i=0;i<300&&!await js(`typeof ready!=='undefined'&&!!ready[0]`).catch(()=>0);i++)await nap(200);
+ await cdp('Page.navigate',{url:web?html:pathToFileURL(path.resolve(html)).href});for(let i=0;i<300&&!await js(`typeof ready!=='undefined'&&!!document.querySelector('.model')`).catch(()=>0);i++)await nap(200);
+ await nap(500);ok('starts with no model open',await js(`!S.sel.length&&!Object.keys(loads).length&&!document.querySelector('.vers')&&/Choose a model/.test($('msg').textContent)`));await shot('0_start');
+ const t0=Date.now();await js(`document.querySelector('.model').click()`);for(let i=0;i<300&&!await js(`typeof ready!=='undefined'&&!!ready[0]`).catch(()=>0);i++)await nap(200);
  ok('opened',await js('!!ready[0]'),((Date.now()-t0)/1000).toFixed(1)+' s');await shot('1_start');
  ok('loading circle gone once open',await js(`document.querySelectorAll('.ring').length===0`));
  if(web){ // download again at a slow speed and watch the circles; then break the connection and try again
@@ -60,6 +62,6 @@ try{await cdp('Runtime.enable');await cdp('Network.enable');await cdp('Page.enab
  if(skins.length)ok('versions with textures show them',worn===skins.length,`${worn} of ${skins.length}`);
  if(skins.length){await js(`S.sel=[{m:0,v:0}];show()`);await nap(300);ok('textures are let go when not shown',await js(`Object.values(ready).flat().filter(g=>g.skin?.on&&!S.sel.some(s=>geo(s)===g)).length===0`))}
  if(M.length>1){await js(`S.sel=L.models.slice(0,4).map((M,m)=>({m,v:M.now}));spot=[0,1];show()`);await click('Front');await shot('7_models')}
- await size(390,844,true);await nap(300);await shot('8_phone');ok('no errors, nothing fetched online',!errs.length,errs.join('\n'));
+ await size(390,844,true);await nap(300);await shot('8_phone');await cdp('Page.reload');await nap(300);for(let i=0;i<100&&!await js(`typeof ready!=='undefined'&&!!document.querySelector('.model')`).catch(()=>0);i++)await nap(100);ok('on a phone the list starts open',await js(`$('lib').classList.contains('on')&&!S.sel.length`));await nap(300);await shot('8b_phone_start');ok('no errors, nothing fetched online',!errs.length,errs.join('\n'));
 }finally{const gone=new Promise(r=>ch.exitCode===null?ch.on('exit',r):r());cdp('Browser.close');await Promise.race([gone,nap(5000)]);if(ch.exitCode===null)ch.kill();await nap(500);try{fs.rmSync(prof,{recursive:true,force:true})}catch{}}
 console.log(bad?bad+' FAILED':'all passed');process.exit(bad?1:0);
