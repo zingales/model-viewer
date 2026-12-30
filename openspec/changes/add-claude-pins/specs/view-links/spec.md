@@ -21,6 +21,17 @@ The live page SHALL open the exact view of a pin or comment when its address end
 - **WHEN** the number does not exist or its versions are no longer in the library
 - **THEN** the page says so and shows the list of models
 
+### Requirement: The user chooses what to open
+A page opened without a pin's number SHALL start with no model open and ask the user to choose one from the list.
+
+#### Scenario: Opening or reloading
+- **WHEN** the user opens or reloads the page without a number in its address
+- **THEN** no model is downloaded, and the page says to choose a model
+
+#### Scenario: Phone
+- **WHEN** the same page is opened on a phone
+- **THEN** the list of models is already showing
+
 ### Requirement: The pinned area fits the screen
 Opening a view SHALL show the whole circled area on any screen size.
 

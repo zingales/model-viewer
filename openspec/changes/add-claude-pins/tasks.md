@@ -14,7 +14,7 @@
 
 ## 3. Links
 
-- [ ] 3.1 Open a view from `#` and a number, also when the page is already open; extend the check with an open, a resolved and a missing number
+- [ ] 3.1 Open a view from `#` and a number, also when the page is already open; keep starting with no model open when there is no number; extend the check with an open, a resolved and a missing number
 - [ ] 3.2 Fit the circled area to the screen; verify at phone size with two versions side by side
 
 ## 4. Making pins
