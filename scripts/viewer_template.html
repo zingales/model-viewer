@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>__TITLE__ viewer</title>
+<style>
+:root{color-scheme:dark;--stage:#2a2e31;--panel:#1d2022;--line:#3b4144;--text:#ece9e3;--dim:#a9aeac;--accent:#d9a05b;--ink:#1d2022}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--stage);color:var(--text);font:15px/1.4 "Segoe UI",system-ui,sans-serif}
+body{display:grid;grid-template:auto 1fr/310px 1fr auto;grid-template-areas:"lib bar bar" "lib stage notes"}
+button,select{font:inherit;color:inherit;background:none;border:1px solid var(--line);border-radius:5px;padding:4px 10px;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--dim)}button:disabled{opacity:.4;cursor:default}
+button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--ink)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#lib{grid-area:lib;background:var(--panel);border-right:1px solid var(--line);overflow:auto;padding:14px 12px}
+h1{font-size:18px;margin:0 4px}#built{margin:0 4px 12px;color:var(--dim);font-size:13px}
+.model{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;padding:5px 6px}
+.model:hover{background:#292d30}.model img{width:48px;height:64px}.model b{display:block;font-size:16px}.model span span{color:var(--dim);font-size:13px}
+.model[aria-expanded=true] b{color:var(--accent)}
+.vers{margin:0 0 12px 14px;border-left:1px solid var(--line);padding-left:8px}
+.ver{display:grid;grid-template-columns:auto 1fr;gap:0 9px;padding:4px 6px;border-radius:5px;cursor:pointer}
+.ver:hover{background:#292d30}.ver input{accent-color:var(--accent);width:17px;height:17px;margin:2px 0 0}
+.ver b{font-weight:600}.ver b i{font-style:normal;color:var(--accent);margin-right:6px}.ver em{font-style:normal;font-size:12px;border-radius:4px;padding:0 6px;margin-left:7px;border:1px solid var(--line);color:var(--dim);white-space:nowrap}
+.ver.picked em{background:#8fbf9a;border-color:#8fbf9a;color:var(--ink)}.ver.open em{border-color:var(--accent);color:var(--accent)}.ver.unused>b,.ver.unused>b i{color:var(--dim);font-weight:400}
+.ver small button{border:0;padding:0;font-size:13px;color:var(--text);text-decoration:underline;text-decoration-color:var(--dim)}
+.opts{margin:3px 0 5px 8px;border-left:2px solid var(--accent);padding-left:6px}.opts>summary{cursor:pointer;padding:4px 6px;font-size:13px;color:var(--text)}.opts>button{font-size:13px;margin:2px 6px 5px;padding:2px 8px}.notesw{font-size:13px;padding:2px 8px;margin:2px 6px 6px}.sub{margin-left:15px;border-left:1px solid var(--line);padding-left:6px}
+.ver small{grid-column:2;color:var(--dim);font-size:13px;line-height:1.35}
+#bar{grid-area:bar;background:var(--panel);border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px 18px;padding:9px 12px;align-items:center}
+.g{display:flex;gap:4px;align-items:center;flex-wrap:wrap}.g>i{font-style:normal;color:var(--dim);font-size:13px;margin-right:3px}
+label.r{display:flex;gap:7px;align-items:center;font-size:13px;color:var(--dim)}input[type=range]{width:100px;accent-color:var(--accent)}
+#stage{grid-area:stage;position:relative;min-width:0;min-height:0;overflow:hidden}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+.tag{position:absolute;pointer-events:none;background:#1d2022d9;border-radius:5px;padding:5px 9px;max-width:calc(50% - 16px);font-size:14px}
+.tag small{display:block;color:var(--dim);font-size:12.5px}
+#split{position:absolute;top:0;bottom:0;width:24px;margin-left:-12px;cursor:ew-resize;touch-action:none;background:linear-gradient(var(--accent),var(--accent)) center/2px 100% no-repeat}
+#split::after{content:"";position:absolute;left:5px;top:50%;width:14px;height:38px;margin-top:-19px;border-radius:7px;background:var(--accent)}
+#msg{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;text-align:center;padding:20px}
+#rings{position:absolute;inset:0;pointer-events:none}
+.ring{position:absolute;transform:translate(-50%,-50%);text-align:center}.ring svg{display:block;width:100%}.ring circle{fill:#1d2022d9;stroke:var(--line);stroke-width:7}
+.ring .arc{fill:none;stroke:var(--accent);transform-origin:60px 60px;transform:rotate(-90deg)}.ring.busy .arc{animation:spin 1.1s linear infinite}@keyframes spin{from{transform:rotate(-90deg)}to{transform:rotate(270deg)}}
+.ring text{fill:var(--text);text-anchor:middle;font-size:22px;font-weight:600}.ring .mb{font-size:12px;font-weight:400}.ring.busy .pc{font-size:16px}
+.ring.err{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px}.ring.err p{margin:0 0 9px}.ring.err button{pointer-events:auto}
+
+.why{position:absolute;top:calc(100% + 8px);left:50%;transform:translateX(-50%);width:max-content;max-width:240px;background:#1d2022d9;border-radius:5px;padding:5px 9px;font-size:13px}
+@media(prefers-reduced-motion:reduce){.ring.busy .arc{animation-duration:6s}}
+#foot{position:absolute;left:10px;bottom:8px;right:10px;pointer-events:none;color:var(--dim);font-size:13px;display:flex;flex-wrap:wrap;gap:4px 16px}
+#legend{color:var(--text)}#legend i{display:inline-block;width:12px;height:12px;border-radius:2px;margin:0 5px 0 10px;vertical-align:-1px}
+.pin{position:absolute;width:24px;height:24px;margin:-12px 0 0 -12px;border-radius:50%;border:2px solid var(--ink);background:var(--accent);color:var(--ink);padding:0;font-weight:700;font-size:13px;line-height:1}
+.pin.done{background:#8fbf9a}.pin.far{opacity:.35}
+#notes{grid-area:notes;width:300px;background:var(--panel);border-left:1px solid var(--line);overflow:auto;padding:12px;display:flex;flex-direction:column;gap:10px}
+#notes h2{font-size:16px;margin:0}#notes p{margin:0;color:var(--dim);font-size:13px}
+#notes textarea{width:100%;min-height:84px;font:inherit;color:inherit;background:var(--stage);border:1px solid var(--dim);border-radius:5px;padding:7px;resize:vertical}
+.note{border-top:1px solid var(--line);padding-top:9px;display:grid;gap:4px;overflow-wrap:anywhere}.note>button{border:0;padding:0;text-align:left;color:var(--accent);font-size:13px}
+.note blockquote{margin:0;padding-left:9px;border-left:2px solid #8fbf9a}.note div{white-space:pre-wrap}.note footer{display:flex;justify-content:space-between;align-items:center;color:var(--dim);font-size:13px}
+.note footer button{font-size:13px;padding:1px 7px}#fresh{background:var(--accent);color:var(--ink);border-color:var(--accent)}
+#open{display:none}@media(hover:none){#wheel{display:none}}[hidden]{display:none!important}
+@media(max-width:820px){#notes{position:fixed;inset:auto 0 0 0;width:auto;max-height:55vh;z-index:4;border-top:1px solid var(--line)}body{grid-template:auto 1fr/1fr;grid-template-areas:"bar" "stage"}#open{display:block}#help{display:none}
+#lib{position:fixed;inset:0 auto 0 0;width:min(310px,88vw);z-index:5;transform:translateX(-102%);visibility:hidden}#lib.on{transform:none;visibility:visible;box-shadow:0 0 0 100vw #0008}
+#bar{gap:6px 10px;padding:7px 8px;max-height:42vh;overflow:auto}}
+</style></head><body>
+<nav id="lib" aria-label="Models"><h1>__TITLE__</h1><p id="built"></p><div id="list"></div></nav>
+<div id="bar">
+ <button id="open">Models</button>
+ <div class="g" id="tools"><i>Drag to</i><button data-t="turn" aria-pressed="true">Turn</button><button data-t="move" aria-pressed="false">Move</button><button data-t="note" aria-pressed="false">Comment</button></div>
+ <div class="g" id="wheel"><i>Scroll to</i><button data-w="move">Move</button><button data-w="zoom">Zoom</button></div>
+ <div class="g" id="views"><i>View</i></div>
+ <div class="g" id="spots"><i>Zoom to</i></div>
+ <div class="g"><i>Compare</i><button id="side" aria-pressed="true">Side by side</button><button id="slide" aria-pressed="false">Slider</button></div>
+ <div class="g"><button id="chg" aria-pressed="false">Show changes</button><button id="lay" aria-pressed="false">Lay flat</button></div>
+ <label class="r">Light <input id="light" type="range" min="0" max="360" value="135"></label>
+ <label class="r">Cut from top <input id="cut" type="range" min="0" max="1000" value="0"></label>
+ <button id="nb" aria-pressed="false">Comments</button><button id="fresh" hidden>New version ready: reload</button>
+</div>
+<main id="stage"><canvas id="c" tabindex="0" aria-label="3D view. Arrow keys turn, Shift and arrow keys move, plus and minus zoom."></canvas><div id="tags"></div><div id="pins"></div>
+<div id="split" hidden role="separator" aria-label="Slider between the two versions"></div><div id="rings"></div><div id="msg"></div>
+<div id="foot"><span id="legend" hidden></span><span id="help"></span></div></main>
+<aside id="notes" aria-label="Comments" hidden></aside>
+<!--DATA-->
+<script>
+const L=/*LIBRARY*/null,$=i=>document.getElementById(i),MAX=6;
+const HEAT=[[.40,.62,.86],[.36,.78,.55],[.95,.78,.30],[.90,.36,.30]],A=L.change_levels,HTXT=[`${A[0]} to ${A[1]} ${L.unit}`,`${A[1]} to ${A[2]}`,`${A[2]} to ${A[3]}`,`over ${A[3]}`];
+const SPOTS=[{name:'Upper',from:0,to:.35},{name:'Middle',from:.33,to:.67},{name:'Lower',from:.65,to:1}];
+const VIEWS={Front:[0,0],Back:[180,0],Side:[90,0],Tilted:[35,20],Top:[0,89.9],Bottom:[0,-89.9]};
+const S={sel:[],open:0,yaw:0,pitch:0,roll:0,t:[0,0,0],span:200,tool:'turn',mode:'side',split:.5,chg:false,light:135,cut:0};
+const cv=$('c'),gl=cv.getContext('webgl2',{antialias:true,powerPreference:'high-performance'});
+const say=t=>{$('msg').textContent=t};
+if(L.line_up!=='top')$('lay').textContent='Lay down';
+let U,prog,U2,prog2;
+if(!gl)say('This browser cannot show 3D (WebGL 2 is off). Try Chrome, Edge, Firefox or Safari.');else{
+ const sh=(k,s)=>{const o=gl.createShader(k);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(o));return o};
+ prog=gl.createProgram();
+ gl.attachShader(prog,sh(gl.VERTEX_SHADER,`#version 300 es
+ layout(location=0) in vec3 p;uniform mat3 R;uniform vec3 T,off;uniform float Z;uniform vec2 K;out vec3 v,w;out float y;
+ void main(){w=p;vec3 q=p+off;y=q.y;v=R*(q-T);gl_Position=vec4(v.x*K.x,v.y*K.y,-v.z*Z,1.);}`));
+ gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,`#version 300 es
+ precision highp float;in vec3 v,w;in float y;uniform vec4 M[24];uniform int Mn;uniform vec3 C,Lt;uniform float cut;uniform bool cutting;out vec4 o;
+ void main(){if(cutting){if(y>cut)discard;if(!gl_FrontFacing){o=vec4(.96,.86,.70,1.);return;}}
+ vec3 n=normalize(cross(dFdx(v),dFdy(v)));float d=max(dot(n,Lt),0.);
+ float s=pow(max(dot(n,normalize(Lt+vec3(0,0,1))),0.),40.);
+ vec3 k=C;for(int i=0;i<Mn;i++){float m=distance(w,M[i].xyz)/M[i].w;if(m<1.)k=mix(k,vec3(.92,.45,.12),m>.94?.95:.42);}
+ vec3 c=k*(.20+.16*n.z+.80*d)+.16*s;o=vec4(pow(c,vec3(1./1.6)),1.);}`));
+ gl.linkProgram(prog);if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(prog));gl.useProgram(prog);
+ U={};for(const n of['M','Mn','Z','R','T','off','K','C','Lt','cut','cutting'])U[n]=gl.getUniformLocation(prog,n);
+ /* the same view for a version that carries textures: Ben's kind of render, with simple lights and a plain sky instead of real reflections */
+ prog2=gl.createProgram();
+ gl.attachShader(prog2,sh(gl.VERTEX_SHADER,`#version 300 es
+ layout(location=0) in vec3 p;layout(location=1) in vec3 nr;layout(location=2) in vec2 uv;uniform mat3 R;uniform vec3 T,off;uniform float Z;uniform vec2 K;out vec3 v,w,nn;out vec2 t;out float y;
+ void main(){w=p;t=uv;nn=R*nr;vec3 q=p+off;y=q.y;v=R*(q-T);gl_Position=vec4(v.x*K.x,v.y*K.y,-v.z*Z,1.);}`));
+ gl.attachShader(prog2,sh(gl.FRAGMENT_SHADER,`#version 300 es
+ precision highp float;in vec3 v,w,nn;in vec2 t;in float y;uniform vec4 M[24];uniform int Mn;uniform vec3 Lt;uniform float cut;uniform bool cutting,glows;uniform sampler2D color,nx,ny,rough,metal,glow;out vec4 o;
+ vec3 lamp(vec3 n,vec3 l,vec3 d,vec3 F0,float a){vec3 h=normalize(l+vec3(0,0,1));float nl=max(dot(n,l),0.),nv=max(n.z,.02),nh=max(dot(n,h),0.),q=nh*nh*(a*a-1.)+1.,D=a*a/(3.1416*q*q),k=a*.5,G=1./((nl*(1.-k)+k)*(nv*(1.-k)+k)*4.);
+  vec3 F=F0+(1.-F0)*pow(1.-max(h.z,0.),5.);return(d/3.1416+F*D*G)*nl;}
+ void main(){if(cutting){if(y>cut)discard;if(!gl_FrontFacing){o=vec4(.96,.86,.70,1.);return;}}
+ vec2 s=vec2(t.x,1.-t.y);vec3 N=normalize(nn),m=vec3(texture(nx,s).r,texture(ny,s).r,0.)*2.-1.;m.z=sqrt(max(1.-dot(m.xy,m.xy),0.));
+ vec3 a=dFdx(v),b=dFdy(v),A=cross(b,N),B=cross(N,a);vec2 c=dFdx(t),d=dFdy(t);vec3 X=A*c.x+B*d.x,Y=A*c.y+B*d.y;float g=max(dot(X,X),dot(Y,Y));vec3 n=g>0.?normalize((X*m.x+Y*m.y)*inversesqrt(g)+N*m.z):N;
+ vec3 k=texture(color,s).rgb;float r=clamp(texture(rough,s).r,.06,1.),e=texture(metal,s).r;vec3 D=k*(1.-e),F=mix(vec3(.08),k,e);
+ float sky=mix(.55,1.,max(n.z,0.)),z=max(r,.42);z*=z;   // an even gray sky, and highlights kept soft so faint lines don't flash white
+ vec3 q=(D+F)*sky*.42+1.1*lamp(n,normalize(Lt),D,F,z)+.35*lamp(n,normalize(vec3(-Lt.x,-Lt.y*.3,1.2)),D,F,z);
+ if(glows)q+=texture(glow,s).rgb;q=pow(min(q,1.),vec3(1./2.2));
+ for(int i=0;i<Mn;i++){float h=distance(w,M[i].xyz)/M[i].w;if(h<1.)q=mix(q,vec3(.95,.65,.35),h>.94?.95:.42);}
+ o=vec4(q,1.);}`));
+ gl.linkProgram(prog2);if(!gl.getProgramParameter(prog2,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(prog2));
+ U2={};for(const n of['M','Mn','Z','R','T','off','K','Lt','cut','cutting','glows',...['color','nx','ny','rough','metal','glow']])U2[n]=gl.getUniformLocation(prog2,n);
+ gl.useProgram(prog2);['color','nx','ny','rough','metal','glow'].forEach((n,i)=>gl.uniform1i(U2[n],i));gl.useProgram(prog);
+ gl.enable(gl.DEPTH_TEST);gl.enable(gl.SCISSOR_TEST);
+}
+const parts={};window.part=(k,d,l,s)=>{parts[L.models.findIndex(m=>m.data===k)]=[d,l,s]};
+/* a model comes in parts of about 1 MB, a few at a time. A failed part is tried again by itself; parts that arrived are kept, here and in the browser's cache */
+const NET={tries:6,stall:20000,wait:1000,at:4},held={},stale=new Set(),oops=(t,o)=>Object.assign(Error(t),o),sleep=t=>new Promise(r=>setTimeout(r,t));let going=0;const queue=[];
+async function slot(fn){if(going<NET.at)going++;else await new Promise(r=>queue.push(r));try{return await fn()}finally{const n=queue.shift();if(n)n();else going--}}
+async function piece(m,i,d){const M=L.models[m],want=Math.min(L.part,M.size-i*L.part),stop=new AbortController();let got=0,timer,quiet=false;const tick=()=>{clearTimeout(timer);timer=setTimeout(()=>{quiet=true;stop.abort()},NET.stall)};
+ try{tick();const r=await fetch(`${encodeURI(L.folder)}/${M.data}/${i}`,{signal:stop.signal,cache:stale.has(m)?'reload':'default'});
+  if(!r.ok){const t=(await r.text()).slice(0,200);throw r.status===404?oops('it was replaced by a newer build. Reload the page.',{final:1}):r.status===403?oops('the server refused this device (403). Check that Tailscale is signed in to the right account.',{final:1}):Error(`the server answered ${r.status}: ${t}`)}
+  const a=new Uint8Array(want),rd=r.body.getReader();for(;;){const{done,value:v}=await rd.read();if(done)break;if(got+v.length>want)throw Error('more data arrived than expected');a.set(v,got);got+=v.length;d.got+=v.length;tick();soon()}
+  if(got!==want)throw Error(`only ${got} of ${want} bytes arrived`);return a}
+ catch(e){d.got-=got;stop.abort();if(e.final)throw e;throw Error(quiet?`no data came for ${NET.stall/1000} seconds`:navigator.onLine===false?'this device is offline':e instanceof TypeError?got?`the connection broke partway (${e.message})`:`the server could not be reached (${e.message})`:e.message)}
+ finally{clearTimeout(timer)}}
+async function file(m,d){if(!L.server)return disk(m);const M=L.models[m],n=Math.ceil(M.size/L.part),H=held[m]??=Array(n).fill(null);d.got=H.reduce((a,p)=>a+(p?p.length:0),0);let dead=null;
+ await Promise.all(H.map((p,i)=>p||slot(async()=>{for(let k=1;;k++){if(dead)throw dead;
+  try{H[i]=await piece(m,i,d);if(d.why?.i===i)d.why=null;return}
+  catch(e){const last=e.final||k>=NET.tries;report(`${M.name}, part ${i+1} of ${n}, try ${k}: ${e.message}${last?' GAVE UP':''}`);if(last){dead??=e.final?e:Error(e.message+`. Gave up on part ${i+1} of ${n} after ${k} tries.`);throw dead}
+   d.why={i,t:`Part ${i+1} of ${n}: ${e.message}. Trying again (${k+1} of ${NET.tries}).`};soon();await sleep(Math.min(NET.wait*2**(k-1),15000))}}})));
+ const all=new Uint8Array(M.size);H.forEach((p,i)=>all.set(p,i*L.part));parts[m]=[all.subarray(0,M.cut),all.subarray(M.cut,M.cut2),all.slice(M.cut2)]}
+/* problems also go to the server's log, now or once it can be reached again */
+const said=[];function report(t){console.warn(t);if(!L.server)return;if(said.length<60)said.push(new Date().toLocaleTimeString()+' '+t);flush()}
+let flushing=false;async function flush(){if(flushing||!said.length)return;flushing=true;try{const n=said.length,r=await fetch('api/problem',{method:'POST',headers:{'Content-Type':'application/json','X-Viewer':'1'},body:JSON.stringify({lines:said.slice(0,n)})});if(r.ok)said.splice(0,n)}catch{}finally{flushing=false}}
+addEventListener('error',e=>report('page error: '+e.message));addEventListener('unhandledrejection',e=>report('page error: '+(e.reason?.message||e.reason)));
+const why=e=>e instanceof RangeError||/memory|allocation/i.test(e.message)?`this device ran out of memory (${e.message}). Close other tabs, or tick fewer models and reload.`:e.message;
+const room=()=>{if(gl.getError()===gl.OUT_OF_MEMORY)throw RangeError('graphics memory is full')};
+function disk(m){return new Promise((ok,no)=>{const s=document.createElement('script');s.src=encodeURI(L.folder)+'/'+L.models[m].data+'.js';s.onload=()=>{s.remove();ok()};s.onerror=()=>no(Error('its data file is missing. Keep the folder "'+L.folder+'" next to this page.'));document.head.append(s)})}
+async function bytes(s){let b=s;if(typeof s==='string'){if(Uint8Array.fromBase64)b=Uint8Array.fromBase64(s);else{const a=atob(s);b=new Uint8Array(a.length);for(let i=0;i<a.length;i++)b[i]=a.charCodeAt(i)}}
+ /* gzip carries a checksum, so a damaged download fails here */
+ try{return new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())}catch(e){if(e instanceof RangeError||/memory|allocation/i.test(e.message))throw e;throw oops(`it arrived damaged (${e.message}). Trying again downloads it fresh.`,{damaged:1})}}
+const plain=s=>{if(typeof s!=='string')return s;if(Uint8Array.fromBase64)return Uint8Array.fromBase64(s);const a=atob(s),b=new Uint8Array(a.length);for(let i=0;i<a.length;i++)b[i]=a.charCodeAt(i);return b};
+/* textures are on the graphics card only while their version is shown. MAPS: name, bytes per dot */
+const MAPS=[['color',4],['nx',1],['ny',1],['rough',1],['metal',1],['glow',4]],SMALL=matchMedia('(pointer:coarse)').matches;
+class Skin{constructor(info,blob){Object.assign(this,{info,blob,cut:0,on:0,job:0,tex:[]})}
+ bytes(){return this.info.parts.reduce((a,p)=>a+p.w*p.h*4/3*MAPS.reduce((b,[n,k])=>b+(p.maps[n]?k:0),0),0)}
+ async mesh(){if(this.va)return;const f=await bytes(this.blob.subarray(this.info.at,this.info.at+this.info.size));if(this.va)return;this.va=gl.createVertexArray();gl.bindVertexArray(this.va);this.vb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,this.vb);gl.bufferData(gl.ARRAY_BUFFER,f,gl.STATIC_DRAW);
+  [3,3,2].reduce((o,n,i)=>{gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,n,gl.FLOAT,false,32,o);return o+4*n},0);gl.bindVertexArray(null);room()}
+ async dress(cut){if(this.cut===cut)return;this.cut=cut;const me=++this.job;await this.mesh();const made=[],any=gl.getExtension('EXT_texture_filter_anisotropic');
+  try{for(const p of this.info.parts){const set={};made.push(set);for(const[n]of MAPS){const q=p.maps[n];if(!q)continue;const w=Math.max(1,Math.round(p.w/cut)),h=Math.max(1,Math.round(p.h/cut)),im=await createImageBitmap(new Blob([this.blob.subarray(q[0],q[0]+q[1])],{type:'image/webp'}),{premultiplyAlpha:'none',colorSpaceConversion:'none',...(cut>1?{resizeWidth:w,resizeHeight:h,resizeQuality:'high'}:{})});
+    if(me!==this.job){im.close();throw 0}const x=set[n]=gl.createTexture(),rgb=n==='color'||n==='glow';gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,x);gl.texImage2D(gl.TEXTURE_2D,0,rgb?gl.SRGB8_ALPHA8:gl.R8,rgb?gl.RGBA:gl.RED,gl.UNSIGNED_BYTE,im);im.close();room();
+    gl.generateMipmap(gl.TEXTURE_2D);for(const[a,b]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,a,b);if(any)gl.texParameterf(gl.TEXTURE_2D,any.TEXTURE_MAX_ANISOTROPY_EXT,8)}}}
+  catch(e){for(const s of made)for(const n in s)gl.deleteTexture(s[n]);if(e===0)return;this.cut=0;throw e}
+  this.drop();this.tex=made;this.on=cut;draw()}
+ drop(){for(const s of this.tex)for(const n in s)gl.deleteTexture(s[n]);this.tex=[];this.on=0}
+ strip(){if(!this.cut)return;this.job++;this.cut=0;this.drop();if(this.va){gl.deleteVertexArray(this.va);gl.deleteBuffer(this.vb);this.va=null}}
+ paint(){gl.bindVertexArray(this.va);let at=0;this.info.parts.forEach((p,i)=>{MAPS.forEach(([n],k)=>{gl.activeTexture(gl.TEXTURE0+k);gl.bindTexture(gl.TEXTURE_2D,this.tex[i][n]||null)});gl.uniform1i(U2.glows,p.maps.glow?1:0);gl.drawArrays(gl.TRIANGLES,at,3*p.n);at+=3*p.n});gl.activeTexture(gl.TEXTURE0)}}
+/* full detail if it fits in about 800 MB of graphics memory (200 on a phone), otherwise half or quarter */
+function dress(used){for(const g of Object.values(ready).flat())if(g.skin&&!used.includes(g))g.skin.strip();const s=used.map(g=>g.skin).filter(Boolean),all=s.reduce((a,k)=>a+k.bytes(),0);let cut=SMALL?2:1;while(cut<4&&all/cut/cut>(SMALL?2e8:8e8))cut*=2;
+ return Promise.all(s.map(k=>k.dress(cut).catch(e=>{report('textures: '+why(e));say('Could not show the textures: '+why(e))})))}
+const loads={},ready={},down={},ringEl=new Map();let line=Promise.resolve(),due=0;
+/* one circle per model still on its way, in the middle of the space its versions will fill. got = null means no figure is known: it is being opened, or read from disk */
+const soon=()=>{if(!due)due=setTimeout(()=>{due=0;rings()},60)},mb=(n,t=n)=>(n/1e6).toFixed(t<1e7?1:0);
+function rings(){const P=panes(),live=new Set();for(const m of new Set(S.sel.map(s=>s.m))){const d=down[m];if(!d||ready[m])continue;live.add(m);
+  const M=L.models[m],kind=d.err?'err':d.got===null?'busy':'load';let e=ringEl.get(m);if(e?.kind!==kind){e?.remove();e=document.createElement('div');e.kind=kind;e.className='ring '+kind;ringEl.set(m,e);$('rings').append(e);
+   if(d.err){const p=document.createElement('p');p.textContent=`Could not open ${M.name}: ${d.err}`;e.setAttribute('role','alert');e.append(p);if(d.kept){const k=document.createElement('p');k.textContent=`${mb(d.kept,d.total)} of ${mb(d.total)} MB arrived and is kept.`;e.append(k)}btn(e,'Try again',()=>show())}
+   else{e.innerHTML='<svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="55"/><circle class="arc" cx="60" cy="60" r="55" pathLength="100" stroke-dasharray="25 100"/><text class="pc" x="60" y="62"></text><text class="mb" x="60" y="81"></text></svg><div class="why" hidden></div>';e.setAttribute('role','progressbar');e.setAttribute('aria-label','Loading '+M.name)}}
+  const Q=P.filter((_,i)=>S.sel[i].m===m),x0=Math.min(...Q.map(p=>p.cx)),x1=Math.max(...Q.map(p=>p.cx+p.cw)),y0=Math.min(...Q.map(p=>p.y)),y1=Math.max(...Q.map(p=>p.y+p.h));
+  e.style.left=(x0+x1)/2+'px';e.style.top=(y0+y1)/2+'px';e.style.width=Math.min(d.err?280:150,x1-x0-8,d.err?280:y1-y0-8)+'px';if(d.err)continue;{const w=e.querySelector('.why'),t=kind==='load'&&d.why?.t||'';w.hidden=!t;if(w.textContent!==t)w.textContent=t}
+  const pc=Math.floor(100*d.got/d.total),t=(q,s)=>{const o=e.querySelector(q);if(o.textContent!==s)o.textContent=s};
+  if(kind==='busy'){t('.pc','Opening');t('.mb',mb(d.total)+' MB')}else{t('.pc',pc+'%');t('.mb',`${mb(d.got,d.total)} of ${mb(d.total)} MB`);e.querySelector('.arc').setAttribute('stroke-dasharray',100*d.got/d.total+' 100');e.setAttribute('aria-valuenow',pc)}}
+ for(const[m,e]of ringEl)if(!live.has(m)){e.remove();ringEl.delete(m)}}
+/* models download together but are opened one at a time, to keep memory down. A failed one can be tried again */
+function load(m){return loads[m]??=(async()=>{const d=down[m]={got:null,total:L.models[m].size};rings();
+ try{if(L.folder)await file(m,d);d.got=null;const job=line.then(()=>{rings();return new Promise(r=>setTimeout(r,30))}).then(()=>unpack(m));line=job.catch(()=>{});const out=await job;delete held[m];stale.delete(m);return out}
+ catch(e){if(e.damaged){delete held[m];stale.add(m)}d.kept=(held[m]||[]).reduce((a,p)=>a+(p?p.length:0),0);d.err=why(e);report(L.models[m].name+' did not open: '+d.err);delete loads[m];throw e}finally{rings()}})()}
+async function unpack(m){const M=L.models[m],[ds,ls,ss]=L.folder?parts[m]:[$('d'+m).textContent,$('l'+m).textContent,$('s'+m)?.textContent],b=await bytes(ds),lv=await bytes(ls),sb=ss?.length?plain(ss):null,nv=M.nv,nt=M.nt;let p=0;
+ const pl=n=>{const a=new Uint32Array(n);for(let i=0;i<n;i++)a[i]=b[p+i]|b[p+n+i]<<8|b[p+2*n+i]<<16|b[p+3*n+i]<<24;p+=4*n;return a};
+ const bits=new Uint32Array(3*nv);for(let a=0;a<3;a++){const z=pl(nv);let c=0;for(let i=0;i<nv;i++){c=c+((z[i]>>>1)^-(z[i]&1))|0;bits[3*i+a]=c}}
+ const xyz=new Float32Array(bits.buffer),ix=pl(3*nt);let top=-1;for(let i=0;i<ix.length;i++){if(ix[i]===0)ix[i]=++top;else ix[i]=top+1-ix[i]}
+ const mask=pl(nt),_=delete parts[m],vb=gl.createBuffer();gl.bindVertexArray(null);gl.bindBuffer(gl.ARRAY_BUFFER,vb);gl.bufferData(gl.ARRAY_BUFFER,xyz,gl.STATIC_DRAW);room();
+ /* triangles are sorted out per version only when it is first shown */
+ let q=0;const ends=M.align==='center'?null:[0,1,2].map(a=>[Math.min(...M.box.map(b=>b[0][a])),Math.max(...M.box.map(b=>b[1][a]))]);
+ const out=M.count.map((n,v)=>{const [lo,hi]=M.box[v],e=ends||[0,1,2].map(a=>[lo[a],hi[a]]),l=lv.subarray(q,q+=n),off=[-(e[0][0]+e[0][1])/2,L.line_up==='top'?-e[1][1]:-e[1][0],-(e[2][0]+e[2][1])/2];
+  const g={n,xyz,lo,hi,off,skin:M.skins?.[v]?new Skin(M.skins[v],sb):null,top:hi[1]+off[1],va:null,build(){if(g.va)return g;const cnt=[0,0,0,0,0];for(let i=0;i<n;i++)cnt[l[i]]++;
+   const at=[0];for(let k=0;k<5;k++)at.push(at[k]+cnt[k]);const w=at.slice(),I=new Uint32Array(3*n);let j=0;
+   for(let t=0;t<nt;t++)if(mask[t]>>>v&1){const o=3*w[l[j++]]++;I[o]=ix[3*t];I[o+1]=ix[3*t+1];I[o+2]=ix[3*t+2]}
+   if(j!==n)throw Error('Model data is incomplete');
+   g.va=gl.createVertexArray();gl.bindVertexArray(g.va);gl.bindBuffer(gl.ARRAY_BUFFER,vb);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0);
+   g.ib=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,g.ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,I,gl.STATIC_DRAW);room();gl.bindVertexArray(null);g.at=at;g.I=I;return g},
+   free(){if(g.va){gl.deleteVertexArray(g.va);gl.deleteBuffer(g.ib);g.va=g.I=null}}};return g});
+ return ready[m]=out}
+const rad=Math.PI/180;
+function mul(a,b){const r=[];for(let i=0;i<3;i++)for(let j=0;j<3;j++)r.push(a[3*i]*b[j]+a[3*i+1]*b[3+j]+a[3*i+2]*b[6+j]);return r}
+function rot(){const f=x=>[Math.cos(x*rad),Math.sin(x*rad)],[a,b]=f(S.yaw),[c,d]=f(S.pitch),[e,g]=f(S.roll);
+ return mul([e,-g,0,g,e,0,0,0,1],mul([1,0,0,0,c,-d,0,d,c],[a,0,b,0,1,0,-b,0,a]))}
+const geo=s=>{const g=ready[s.m]?.[s.v];return g?.va?g:undefined};
+const big=()=>Math.max(1e-3,...S.sel.map(geo).filter(Boolean).map(g=>Math.hypot(...g.hi.map((h,a)=>h-g.lo[a]+2*Math.abs(g.off[a]+(h+g.lo[a])/2)))));
+function panes(){const w=cv.clientWidth,h=cv.clientHeight,n=S.sel.length;if(S.mode==='slide'&&n===2){const x=Math.round(w*S.split);return[{x:0,y:0,w,h,cx:0,cw:x},{x:0,y:0,w,h,cx:x,cw:w-x}]}
+ return S.sel.map((_,i)=>S.roll?{x:0,w,cx:0,cw:w,y:Math.round(h*i/n),h:Math.round(h/n)}:{y:0,h,x:Math.round(w*i/n),w:Math.round(w/n),cx:Math.round(w*i/n),cw:Math.round(w/n)})}
+let want=0;function draw(){if(!want)want=requestAnimationFrame(()=>{want=0;paint()})}
+function paint(){if(!gl)return;const r=Math.min(devicePixelRatio||1,2),W=Math.round(cv.clientWidth*r),H=Math.round(cv.clientHeight*r);if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}
+ gl.disable(gl.SCISSOR_TEST);gl.clearColor(.165,.18,.192,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.SCISSOR_TEST);
+ const R=rot(),P=panes(),q=S.light*rad,l=[Math.cos(q)*.8,Math.sin(q)*.8,.6];
+ const far=1/(3*big());for(const[g,u]of[[prog2,U2],[prog,U]]){gl.useProgram(g);gl.uniformMatrix3fv(u.R,true,R);gl.uniform3fv(u.T,S.t);gl.uniform1f(u.Z,far);gl.uniform3fv(u.Lt,l);gl.uniform1i(u.cutting,S.cut>0?1:0)}
+ P.forEach((p,i)=>{const g=geo(S.sel[i]);if(!g||p.cw<1)return;const y=H-Math.round((p.y+p.h)*r),dressed=g.skin?.on,u=dressed?U2:U;gl.useProgram(dressed?prog2:prog);
+  gl.viewport(Math.round(p.x*r),y,Math.round(p.w*r),Math.round(p.h*r));gl.scissor(Math.round(p.cx*r),y,Math.round(p.cw*r),Math.round(p.h*r));
+  gl.uniform2f(u.K,2*p.h/(S.span*p.w),2/S.span);gl.uniform3fv(u.off,g.off);gl.uniform1f(u.cut,g.top-(g.hi[1]-g.lo[1])*S.cut/1000);gl.bindVertexArray(g.va);
+  const k=marks(S.sel[i]).slice(-24);gl.uniform1i(u.Mn,k.length);if(k.length)gl.uniform4fv(u.M,k.flatMap(n=>[...n.point,n.radius]));if(dressed){g.skin.paint();return}
+  for(let k=0;k<5;k++){const n=g.at[k+1]-g.at[k];if(!n)continue;const c=S.chg&&k?HEAT[k-1]:S.chg?[.50,.50,.49]:[.70,.665,.61];gl.uniform3fv(U.C,c);gl.drawElements(gl.TRIANGLES,3*n,gl.UNSIGNED_INT,12*g.at[k])}});
+ gl.bindVertexArray(null);
+ tags(P);pins(P);rings()}
+function tags(P){const slide=S.mode==='slide'&&S.sel.length===2;$('split').hidden=!slide;$('split').style.left=S.split*100+'%';
+ $('tags').replaceChildren(...S.sel.map((s,i)=>{const d=document.createElement('div'),M=L.models[s.m],g=geo(s),p=P[i];d.className='tag';d.append(M.name+(M.versions.length>1?' '+M.versions[s.v].label:'')+': '+M.versions[s.v].name);
+  if(g){const m=document.createElement('small'),z=[1,0,2].map(a=>(g.hi[a]-g.lo[a]).toFixed(big()<20?2:1));m.textContent=`${z.join(' x ')} ${L.unit}, ${g.n.toLocaleString('en-US')} ${p.w<200?'tris':'triangles'}`+(S.chg?M.versions[s.v].p>=0?`. Changes since ${M.versions[M.versions[s.v].p].label}, “${M.versions[M.versions[s.v].p].name}”`:'. Not made from another version':'')+(g.skin?g.skin.on?g.skin.on>1?`. Textures at 1/${g.skin.on} detail`:'. Textures at full detail':'. Opening textures':'');d.append(m)}
+  d.style.top=p.y+8+'px';if(slide&&i)d.style.right='8px';else d.style.left=p.x+8+'px';if(!slide)d.style.maxWidth=p.w-16+'px';return d}));
+}
+/* frame part of the models: from/to are fractions of the length, measured from the pommel */
+function fit(a=0,b=1){const R=rot(),lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9];let any=0;
+ for(const s of S.sel){const g=geo(s);if(!g)continue;const len=g.hi[1]-g.lo[1],y1=g.top-a*len,y0=g.top-b*len,e=len*1e-4,X=g.xyz,o=g.off;
+  for(let i=0;i<g.I.length;i+=2){const k=3*g.I[i],y=X[k+1]+o[1];if(y>y1+e||y<y0-e)continue;any=1;const x=X[k]+o[0],z=X[k+2]+o[2];
+   for(let j=0;j<3;j++){const c=R[3*j]*x+R[3*j+1]*y+R[3*j+2]*z;if(c<lo[j])lo[j]=c;if(c>hi[j])hi[j]=c}}}
+ if(!any)return;const c=lo.map((l,i)=>(l+hi[i])/2),P=panes(),p=P[0];tags(P);
+ const up=Math.min(p.h*.4,Math.max(...[...$('tags').children].map(t=>t.offsetHeight))+18),dn=S.roll?10:40;S.t=[0,1,2].map(i=>R[i]*c[0]+R[3+i]*c[1]+R[6+i]*c[2]);
+ S.span=Math.max((hi[1]-lo[1])*p.h/Math.max(p.h-up-dn,40),(hi[0]-lo[0])*1.1*p.h/p.w,big()*.002);pan(0,(up-dn)/2);draw()}
+let spot=[0,1];const shut=new Set();let allNotes=false;const refit=()=>fit(...spot);
+let shown=0;
+/* each model appears as soon as it is ready; if the ticks change meanwhile, the newer call takes over */
+async function show(){const me=++shown;controls();say(S.sel.length?'':'Tick a version to see it.');
+ const use=()=>{const all=Object.values(ready).flat(),used=S.sel.map(s=>ready[s.m]?.[s.v]).filter(Boolean);let kept=0;for(const g of all)if(g.va&&!used.includes(g)&&++kept>4)g.free();for(const g of used)g.build();dress(used);refit();draw()};
+ try{use();await Promise.all([...new Set(S.sel.map(s=>s.m))].filter(m=>!ready[m]).map(async m=>{await load(m);if(me===shown)use()}))}
+ catch(e){console.error(e);if(me===shown&&!S.sel.some(s=>down[s.m]?.err)){say('Could not open this model: '+why(e));report('could not show: '+why(e))}}}
+cv.addEventListener('webglcontextlost',()=>{const t='The graphics card was reset or ran out of memory. Reload the page and tick fewer versions.';say(t);report(t)});
+const press=(e,v)=>e.setAttribute('aria-pressed',v);
+function btn(box,name,fn){const b=document.createElement('button');b.textContent=name;b.onclick=fn;box.append(b);return b}
+function controls(){list();const two=S.sel.length===2;$('slide').disabled=!two;$('slide').title=two?'':'Tick exactly two versions';if(!two)S.mode='side';
+ press($('side'),S.mode==='side');press($('slide'),S.mode==='slide');const can=S.sel.some(s=>L.models[s.m].versions[s.v].p>=0&&L.models[s.m].changes);$('chg').disabled=!can;$('chg').title=can?'':'Tick a version that was made from another';if(!can)S.chg=false;press($('chg'),S.chg);press($('lay'),!!S.roll);
+ const g=$('spots');while(g.children.length>1)g.lastChild.remove();
+ for(const s of[{name:'Whole',from:0,to:1},...(L.models[S.sel[0]?.m??S.open].spots||SPOTS)])press(btn(g,s.name,()=>{spot=[s.from,s.to];refit();controls()}),spot[0]===s.from&&spot[1]===s.to);
+ for(const b of $('views').querySelectorAll('button')){const v=VIEWS[b.textContent];press(b,Math.abs(v[0]-S.yaw)<.1&&Math.abs(v[1]-S.pitch)<.1)}
+ const e=$('legend');e.hidden=!S.chg;if(!e.childNodes.length){e.append('Surface moved');HEAT.forEach((c,i)=>{const k=document.createElement('i');k.style.background=`rgb(${c.map(x=>x*255|0)})`;e.append(k,HTXT[i])})}}
+function list(){const box=$('list'),f=document.activeElement?.dataset?.k;box.replaceChildren();L.models.forEach((M,m)=>{
+ const b=document.createElement('button');b.className='model';b.dataset.k='m'+m;b.setAttribute('aria-expanded',S.open===m);const im=new Image();im.src='data:image/png;base64,'+M.pic;im.alt='';
+ const t=document.createElement('span'),n=document.createElement('b'),c=document.createElement('span');n.textContent=M.name;c.textContent=M.versions.length===1?'1 version':M.versions.length+' versions';t.append(n,c);b.append(im,t);
+ b.onclick=()=>{if(S.open===m){S.open=-1;controls();return}S.open=m;if(!S.sel.some(s=>s.m===m)){S.sel=[{m,v:M.now}];spot=[0,1];show()}else controls()};box.append(b);
+ if(S.open!==m)return;const d=document.createElement('div');d.className='vers';
+ const WORD={picked:'Picked',open:'Not decided',unused:'Not used'};
+ const row=v=>{const V=M.versions[v],l=document.createElement('label'),x=document.createElement('input'),h=document.createElement('b'),s=document.createElement('small'),k=document.createElement('i');l.className='ver '+V.state;x.type='checkbox';x.dataset.k=m+'.'+v;
+  x.checked=S.sel.some(s=>s.m===m&&s.v===v);x.disabled=!x.checked&&S.sel.length>=MAX;if(M.versions.length>1){k.textContent=V.label;h.append(k)}h.append(V.name);
+  const tag=[V.option&&WORD[V.state],v===M.now&&M.versions.length>1&&'Current'].filter(Boolean).join(', ');if(tag){const e=document.createElement('em');e.textContent=tag;h.append(e)}
+  const full=x.checked||allNotes;if(V.p>=0&&(full||!V.option&&M.versions[V.p].option)){const o=M.versions[V.p];btn(s,'From '+o.label,e=>{e.preventDefault();S.sel=[{m,v:V.p},{m,v}];show()}).title='Show it beside '+o.label+', '+o.name;if(full)s.append('. ')}
+  if(V.state==='reference'&&M.now!==v){btn(s,'Beside the current version',e=>{e.preventDefault();S.sel=[{m,v},{m,v:M.now}];S.sel.sort((a,b)=>a.v-b.v);show()});if(full)s.append('. ')}
+  if(full)s.append([V.date,V.note].filter(Boolean).join('. '));l.append(x,h,s);
+  x.onchange=()=>{S.sel=x.checked?[...S.sel,{m,v}]:S.sel.filter(s=>s.m!==m||s.v!==v);S.sel.sort((a,b)=>a.m-b.m||a.v-b.v);show()};return l};
+ /* the main line runs straight down; options hang off the step they were made from; work that carried on from an unused option sits inside it */
+ const grow=(p,to)=>{const kids=M.versions.map((V,v)=>v).filter(v=>M.versions[v].p===p),go=kids.find(v=>M.versions[v].go),sets=new Map();
+  for(const v of kids)if(M.versions[v].option){const c=M.versions[v].choice;sets.set(c,[...(sets.get(c)||[]),v])}
+  for(const[c,vs]of[...sets].sort((a,b)=>a[1].includes(go)-b[1].includes(go))){const e=document.createElement('details'),t=document.createElement('summary'),key=m+'|'+p+'|'+c,won=vs.find(v=>M.versions[v].state==='picked');e.className='opts';e.open=!shut.has(key);e.ontoggle=()=>e.open?shut.delete(key):shut.add(key);t.dataset.k=key;
+   t.textContent=(c||'Options')+`: ${vs.length} tried, `+(won!==undefined?`picked ${M.versions[won].label}`:vs.some(v=>M.versions[v].state==='open')?'not decided':'none used');e.append(t);
+   if(vs.length>1)btn(e,'Compare '+(vs.length>MAX?`first ${MAX}`:'these'),()=>{S.sel=vs.slice(0,MAX).map(v=>({m,v}));show()});
+   for(const v of vs){e.append(row(v));if(v!==go&&M.versions.some(V=>V.p===v)){const u=document.createElement('div');u.className='sub';grow(v,u);e.append(u)}}to.append(e)}
+  if(go!==undefined){if(!M.versions[go].option)to.append(row(go));grow(go,to)}};
+ if(M.versions.length>1){const b=btn(d,allNotes?'Hide notes':'Show all notes',()=>{allNotes=!allNotes;list()});b.className='notesw';b.dataset.k='notes'}
+ M.versions.forEach((V,v)=>{if(V.state==='reference')d.append(row(v))});grow(-1,d);box.append(d)});
+ if(f)box.querySelector(`[data-k="${f}"]`)?.focus()}
+for(const n in VIEWS)btn($('views'),n,()=>{[S.yaw,S.pitch]=VIEWS[n];refit();controls()});
+$('side').onclick=()=>{S.mode='side';refit();controls()};$('slide').onclick=()=>{S.mode='slide';refit();controls()};
+$('chg').onclick=()=>{S.chg=!S.chg;controls();draw()};$('lay').onclick=()=>{S.roll=S.roll?0:90;refit();controls()};
+$('light').oninput=e=>{S.light=+e.target.value;draw()};
+$('cut').oninput=e=>{const was=S.cut;S.cut=+e.target.value;if(!was&&S.cut&&S.pitch<15){S.yaw=25;S.pitch=40;refit();controls()}draw()};
+$('open').onclick=()=>$('lib').classList.toggle('on');$('stage').addEventListener('pointerdown',()=>$('lib').classList.remove('on'),true);
+/* turning, moving, zooming: every pane shares one camera */
+const pts=new Map();let moving=false;
+const at=e=>{const r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
+const paneAt=([x,y])=>panes().find(p=>x>=p.cx&&x<p.cx+p.cw&&y>=p.y&&y<=p.y+p.h)||panes()[0];
+function pan(dx,dy){const p=panes()[0];if(!p)return;const k=S.span/p.h,R=rot();for(let i=0;i<3;i++)S.t[i]-=R[i]*dx*k-R[3+i]*dy*k}
+function turn(dx,dy){if(S.roll)[dx,dy]=[-dy,dx];S.yaw=((S.yaw+dx*.4+540)%360+360)%360-180;S.pitch=Math.max(-90,Math.min(90,S.pitch+dy*.4))}
+function zoom(f,pos){const p=paneAt(pos);if(!p)return;const n=Math.max(big()*.002,Math.min(big()*8,S.span*f)),k=1-S.span/n,dx=pos[0]-p.x-p.w/2,dy=pos[1]-p.y-p.h/2;S.span=n;pan(dx*k,dy*k)}
+cv.oncontextmenu=e=>e.preventDefault();
+cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,at(e));moving=e.shiftKey||e.button>0||S.tool==='move';if(S.tool==='note'){hold=null;if(pts.size>1)note=null;else if(!moving)startNote(at(e))}};
+cv.onpointermove=e=>{const a=pts.get(e.pointerId);if(!a)return;const b=at(e),o=[...pts].find(([i])=>i!==e.pointerId)?.[1];
+ if(o){const d=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1])||1,mid=[(b[0]+o[0])/2,(b[1]+o[1])/2];zoom(d(a,o)/d(b,o),mid);pan((b[0]-a[0])/2,(b[1]-a[1])/2)}
+ else if(hold){note.radius=Math.max(hold.r,Math.hypot(b[0]-hold.at[0],b[1]-hold.at[1])*S.span/hold.h);draw();return}
+ else if(moving)pan(b[0]-a[0],b[1]-a[1]);else if(S.tool!=='note')turn(b[0]-a[0],b[1]-a[1]);pts.set(e.pointerId,b);draw()};
+cv.onpointerup=cv.onpointercancel=e=>{const was=pts.delete(e.pointerId);if(S.tool==='note'&&hold){hold=null;if(e.type==='pointercancel')note=null;notes(true)}if(was)controls()};
+/* a trackpad's two-finger scroll and a mouse wheel look alike to a browser, so Macs start with scroll = move and there is a switch. Pinch always zooms: it arrives as ctrl+wheel, or as gesture events in Safari */
+let wheel=/Mac/.test(navigator.platform)?'move':'zoom';try{wheel=localStorage.getItem('viewer-scroll')||wheel}catch{}
+const wheelUI=()=>{for(const b of $('wheel').querySelectorAll('button'))b.setAttribute('aria-pressed',b.dataset.w===wheel)};wheelUI();
+for(const b of $('wheel').querySelectorAll('button'))b.onclick=()=>{wheel=b.dataset.w;try{localStorage.setItem('viewer-scroll',wheel)}catch{}wheelUI();help()};
+cv.addEventListener('wheel',e=>{e.preventDefault();const u=e.deltaMode?30:1,lim=x=>Math.max(-60,Math.min(60,x));if(e.ctrlKey||e.metaKey)zoom(Math.exp(lim(e.deltaY*u)*.01),at(e));else if(wheel==='move')pan(-e.deltaX*u,-e.deltaY*u);else zoom(Math.exp(lim(e.deltaY*u)*.003),at(e));draw()},{passive:false});
+let pinch=1;cv.addEventListener('gesturestart',e=>{e.preventDefault();pinch=e.scale});cv.addEventListener('gesturechange',e=>{e.preventDefault();if(pts.size)return;zoom(pinch/e.scale,at(e));pinch=e.scale;draw()});cv.addEventListener('gestureend',e=>e.preventDefault());
+cv.onkeydown=e=>{const k={ArrowLeft:[-15,0],ArrowRight:[15,0],ArrowUp:[0,-15],ArrowDown:[0,15]}[e.key],c=[cv.clientWidth/2,cv.clientHeight/2];if(k&&e.shiftKey)pan(k[0]*-3,k[1]*-3);else if(k)turn(...k);else if('+='.includes(e.key))zoom(.85,c);else if(e.key==='-')zoom(1.18,c);else return;e.preventDefault();draw()};
+const sp=$('split');sp.onpointerdown=e=>sp.setPointerCapture(e.pointerId);sp.onpointermove=e=>{if(sp.hasPointerCapture(e.pointerId)){S.split=Math.max(.02,Math.min(.98,at(e)[0]/cv.clientWidth));draw()}};
+/* comments: a circle on the surface plus text. With a server they go to the chat; in a plain file they stay in this browser and can be copied */
+let N=[],note=null,hold=null,busy='';const KEY='comments:'+L.title,STATE={draft:'Not sent yet',sent:'Sent',read:'Read by the chat',done:'Done'};
+const HELP={turn:'Drag to turn.',move:'Drag to move.',note:'Press on the model and drag outward to circle an area.'};function help(){$('help').textContent=HELP[S.tool]+(wheel==='move'?' Scroll with two fingers to move, pinch to zoom.':' Scroll or pinch to zoom.')}
+const marks=s=>{const M=L.models[s.m];return[...N.filter(n=>n.status!=='done'),...(note?[note]:[])].filter(n=>n.model===M.name&&(n.version===M.versions[s.v].name||M.align!=='center'))};
+function pick(pos){const P=panes(),i=P.findIndex(p=>pos[0]>=p.cx&&pos[0]<p.cx+p.cw&&pos[1]>=p.y&&pos[1]<=p.y+p.h),g=i<0?0:geo(S.sel[i]);if(!g)return null;
+ const p=P[i],k=S.span/p.h,R=rot(),X=g.xyz,I=g.I,e=g.off.map((o,a)=>o-S.t[a]),c=[0,1,2].map(j=>R[3*j]*e[0]+R[3*j+1]*e[1]+R[3*j+2]*e[2]);
+ c[0]-=(pos[0]-p.x-p.w/2)*k;c[1]+=(pos[1]-p.y-p.h/2)*k;const lim=S.cut?g.top-(g.hi[1]-g.lo[1])*S.cut/1000-g.off[1]:Infinity,[a,b,d,f,h,l,q,r,s]=R;let best=-Infinity,hit=null;
+ for(let t=0;t<I.length;t+=3){const A=3*I[t],B=3*I[t+1],C=3*I[t+2],ax=a*X[A]+b*X[A+1]+d*X[A+2]+c[0],bx=a*X[B]+b*X[B+1]+d*X[B+2]+c[0],cx=a*X[C]+b*X[C+1]+d*X[C+2]+c[0];
+  if(ax>0&&bx>0&&cx>0||ax<0&&bx<0&&cx<0)continue;const ay=f*X[A]+h*X[A+1]+l*X[A+2]+c[1],by=f*X[B]+h*X[B+1]+l*X[B+2]+c[1],cy=f*X[C]+h*X[C+1]+l*X[C+2]+c[1],D=(bx-ax)*(cy-ay)-(cx-ax)*(by-ay);if(!D)continue;
+  const u=(ay*(cx-ax)-ax*(cy-ay))/D,v=(ax*(by-ay)-ay*(bx-ax))/D;if(u<0||v<0||u+v>1)continue;const o=1-u-v,pt=[0,1,2].map(j=>o*X[A+j]+u*X[B+j]+v*X[C+j]);if(pt[1]>lim)continue;
+  const z=q*pt[0]+r*pt[1]+s*pt[2];if(z>best){best=z;const m=[0,1,2].map(j=>X[B+j]-X[A+j]),w=[0,1,2].map(j=>X[C+j]-X[A+j]),n=[m[1]*w[2]-m[2]*w[1],m[2]*w[0]-m[0]*w[2],m[0]*w[1]-m[1]*w[0]],y=Math.hypot(...n)||1;hit={point:pt,normal:n.map(j=>j/y),s:S.sel[i],h:p.h}}}
+ return hit}
+function startNote(pos){const h=pick(pos);if(!h)return;const M=L.models[h.s.m],r=S.span*.02;note={model:M.name,version:M.versions[h.s.v].name,point:h.point,normal:h.normal,radius:r,text:note?.text||'',status:'new'};hold={at:pos,h:h.h,r};draw()}
+function pins(P){const R=rot(),out=[];S.sel.forEach((s,i)=>{const g=geo(s),p=P[i];if(!g)return;for(const n of marks(s)){if(n===note)continue;const q=n.point.map((c,a)=>c+g.off[a]-S.t[a]),v=[0,1,2].map(j=>R[3*j]*q[0]+R[3*j+1]*q[1]+R[3*j+2]*q[2]),x=p.x+p.w/2+v[0]*p.h/S.span,y=p.y+p.h/2-v[1]*p.h/S.span;
+  if(x<p.cx||x>p.cx+p.cw||y<p.y||y>p.y+p.h)continue;const b=document.createElement('button');b.className='pin'+(R[6]*n.normal[0]+R[7]*n.normal[1]+R[8]*n.normal[2]<0?' far':'');b.textContent=n.id;b.title=n.text;b.style.left=x+'px';b.style.top=y+'px';b.onclick=()=>notes(true);out.push(b)}});$('pins').replaceChildren(...out)}
+async function api(path,body){if(!L.server){if(path==='add')N.push({...body,image:undefined,id:Math.max(0,...N.map(n=>n.id))+1,status:'draft'});if(path==='delete')N=N.filter(n=>n.id!==body.id);try{localStorage.setItem(KEY,JSON.stringify(N))}catch{}return}
+ const r=await fetch('api/'+path,body?{method:'POST',headers:{'Content-Type':'application/json','X-Viewer':'1'},body:JSON.stringify(body)}:{});if(!r.ok)throw Error(await r.text());const j=await r.json();$('fresh').hidden=j.build===L.build;const s=JSON.stringify(j.comments);if(s!==JSON.stringify(N)){N=j.comments;return true}}
+async function act(path,body){busy='';try{await api(path,body)}catch(e){busy='Could not reach the server: '+e.message+'. Your text is still here; try again.';notes(true);return false}notes(true);draw();return true}
+async function saveNote(){if(!note?.text.trim())return;paint();const n={...note,image:cv.toDataURL('image/jpeg',.85),view:{sel:S.sel.map(s=>[L.models[s.m].name,L.models[s.m].versions[s.v].name]),yaw:S.yaw,pitch:S.pitch,roll:S.roll,span:S.span,t:S.t,mode:S.mode,cut:S.cut}};if(await act('add',n)){note=null;notes(true);draw()}}
+async function go(n){const w=n.view,sel=w.sel.map(([a,b])=>{const m=L.models.findIndex(M=>M.name===a);return{m,v:L.models[m]?.versions.findIndex(V=>V.name===b)??-1}}).filter(s=>s.m>=0&&s.v>=0);if(!sel.length){busy='That version is no longer in the viewer.';notes(true);return}
+ S.sel=sel;S.open=sel[0].m;S.roll=w.roll;S.mode=w.mode;S.cut=w.cut;$('cut').value=w.cut;await show();Object.assign(S,{yaw:w.yaw,pitch:w.pitch,span:w.span,t:[...w.t]});controls();draw()}
+const asText=()=>N.map(n=>`#${n.id} ${n.model}, ${n.version}, at ${n.point.map(x=>x.toFixed(2)).join(', ')} (viewer axes), radius ${n.radius.toFixed(2)} ${L.unit}:\n${n.text}`).join('\n\n');
+function notes(open){const box=$('notes');if(open!==undefined)box.hidden=!open;const live=N.filter(n=>n.status!=='done').length;$('nb').textContent='Comments'+(live?` (${live})`:'');press($('nb'),!box.hidden);if(box.hidden)return;
+ const typing=box.contains(document.activeElement)&&document.activeElement.tagName==='TEXTAREA',el=(t,x,c)=>{const e=document.createElement(t);if(x)e.textContent=x;if(c)e.className=c;return e},K=[el('h2','Comments')];
+ if(busy){const e=el('p',busy);e.setAttribute('role','alert');e.style.color='#f0a58c';K.push(e)}
+ if(note){K.push(el('p',`New comment on ${note.model}, ${note.version}`));const t=el('textarea');t.setAttribute('aria-label','Comment text');t.placeholder='What should change here?';t.value=note.text;t.oninput=()=>note.text=t.value;t.onkeydown=e=>{if(e.key==='Enter'&&(e.metaKey||e.ctrlKey))saveNote()};const g=el('div','','g');btn(g,'Save',saveNote);btn(g,'Cancel',()=>{note=null;notes(true);draw()});K.push(t,g)}
+ else if(!N.length)K.push(el('p','Choose Comment, then press on the model and drag outward to circle an area.'));
+ const drafts=N.some(n=>n.status==='draft');if(N.length&&!note){const g=el('div','','g');if(L.server)btn(g,'Send to chat',()=>act('send',{})).disabled=!drafts;else btn(g,'Copy all as text',async e=>{const x=e.target;try{await navigator.clipboard.writeText(asText());x.textContent='Copied'}catch{const t=el('textarea');t.value=asText();box.append(t);t.select()}});K.push(g)}
+ for(const n of[...N].reverse()){const d=el('article','','note'),b=el('button',`${n.id}. ${n.model}, ${n.version}`);b.onclick=()=>go(n);d.append(b,el('div',n.text));if(n.reply)d.append(el('blockquote',n.reply));const f=el('footer','');f.append(el('span',L.server?STATE[n.status]:''));btn(f,'Delete',()=>act('delete',{id:n.id}));d.append(f);K.push(d)}
+ box.replaceChildren(...K);if(note&&(typing||!hold))box.querySelector('textarea')?.focus()}
+for(const b of $('tools').querySelectorAll('button'))b.onclick=()=>{S.tool=b.dataset.t;for(const x of $('tools').querySelectorAll('button'))press(x,x===b);help();cv.style.cursor={turn:'grab',move:'move',note:'crosshair'}[S.tool];if(S.tool==='note')notes(true)};
+help();$('nb').onclick=()=>notes($('notes').hidden);$('fresh').onclick=()=>location.reload();
+if(L.server){const sync=async()=>{if(!document.hidden)try{flush();if(await api('comments')){if(!note)notes();draw()}}catch{}};sync();setInterval(sync,4000);document.addEventListener('visibilitychange',sync)}
+else try{N=JSON.parse(localStorage.getItem(KEY))||[];notes()}catch{}
+let size='';new ResizeObserver(()=>{const s=cv.clientWidth+'x'+cv.clientHeight;if(s!==size){size=s;refit();draw()}}).observe($('stage'));
+$('built').textContent='Built '+L.built+'. Tick up to six versions, from any model, to compare them.';
+if(gl){const n=L.models[0].versions.length;const w=L.models[0].now;S.sel=n>1&&w?[{m:0,v:0},{m:0,v:w}]:[{m:0,v:w}];show()}
+</script></body></html>
