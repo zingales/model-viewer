@@ -43,17 +43,18 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor
 #foot{position:absolute;left:10px;bottom:8px;right:10px;pointer-events:none;color:var(--dim);font-size:13px;display:flex;flex-wrap:wrap;gap:4px 16px}
 #legend{color:var(--text)}#legend i{display:inline-block;width:12px;height:12px;border-radius:2px;margin:0 5px 0 10px;vertical-align:-1px}
 .pin{position:absolute;width:24px;height:24px;margin:-12px 0 0 -12px;border-radius:50%;border:2px solid var(--ink);background:var(--accent);color:var(--ink);padding:0;font-weight:700;font-size:13px;line-height:1}
-.pin.done{background:#8fbf9a}.pin.far{opacity:.35}
+.pin.claude{background:#6aa9ff}.pin.old{opacity:.5}.pin.far{opacity:.35}.pin.on{outline:2px solid var(--text);outline-offset:1px}
 #notes{grid-area:notes;width:300px;background:var(--panel);border-left:1px solid var(--line);overflow:auto;padding:12px;display:flex;flex-direction:column;gap:10px}
 #notes h2{font-size:16px;margin:0}#notes p{margin:0;color:var(--dim);font-size:13px}
 #notes textarea{width:100%;min-height:84px;font:inherit;color:inherit;background:var(--stage);border:1px solid var(--dim);border-radius:5px;padding:7px;resize:vertical}
-.note{border-top:1px solid var(--line);padding-top:9px;display:grid;gap:4px;overflow-wrap:anywhere}.note>button{border:0;padding:0;text-align:left;color:var(--accent);font-size:13px}
-.note blockquote{margin:0;padding-left:9px;border-left:2px solid #8fbf9a}.note div{white-space:pre-wrap}.note footer{display:flex;justify-content:space-between;align-items:center;color:var(--dim);font-size:13px}
+.note{border-top:1px solid var(--line);padding-top:9px;display:grid;gap:4px;overflow-wrap:anywhere}.note>a{color:var(--accent);font-size:13px}.note.claude>a{color:#8fbcff}.note.on{border-top-color:var(--accent)}.note.claude.on{border-top-color:#6aa9ff}.note .ans{font-size:14px}.note .g button{font-size:14px;padding:3px 9px}#notes .note textarea{min-height:58px}
+#newpin{background:#6aa9ff;border-color:#6aa9ff;color:var(--ink)}
+.note blockquote{margin:0;padding-left:9px;border-left:2px solid #8fbf9a}.note div{white-space:pre-wrap}.note footer{display:flex;flex-wrap:wrap;gap:4px;justify-content:space-between;align-items:center;color:var(--dim);font-size:13px}
 .note footer button{font-size:13px;padding:1px 7px}#fresh{background:var(--accent);color:var(--ink);border-color:var(--accent)}
 #open{display:none}@media(hover:none){#wheel{display:none}}[hidden]{display:none!important}
-@media(max-width:820px){#notes{position:fixed;inset:auto 0 0 0;width:auto;max-height:55vh;z-index:4;border-top:1px solid var(--line)}body{grid-template:auto 1fr/1fr;grid-template-areas:"bar" "stage"}#open{display:block}#help{display:none}
+@media(max-width:820px){#notes{width:auto;max-height:42vh;border-left:0;border-top:1px solid var(--line)}body{grid-template:auto 1fr auto/minmax(0,1fr);grid-template-areas:"bar" "stage" "notes"}#open{display:block}#help{display:none}
 #lib{position:fixed;inset:0 auto 0 0;width:min(310px,88vw);z-index:5;transform:translateX(-102%);visibility:hidden}#lib.on{transform:none;visibility:visible;box-shadow:0 0 0 100vw #0008}
-#bar{gap:6px 10px;padding:7px 8px;max-height:42vh;overflow:auto}}
+#bar{gap:6px 10px;padding:7px 8px;max-height:42vh;overflow:auto}body:has(#notes:not([hidden])) #bar{flex-wrap:nowrap}#bar>*,#bar .g>*{flex:none}body:has(#notes:not([hidden])) #bar .g{flex-wrap:nowrap}}
 </style></head><body>
 <nav id="lib" aria-label="Models"><h1>__TITLE__</h1><p id="built"></p><div id="list"></div></nav>
 <div id="bar">
@@ -66,7 +67,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor
  <div class="g"><button id="chg" aria-pressed="false">Show changes</button><button id="lay" aria-pressed="false">Lay flat</button></div>
  <label class="r">Light <input id="light" type="range" min="0" max="360" value="135"></label>
  <label class="r">Cut from top <input id="cut" type="range" min="0" max="1000" value="0"></label>
- <button id="nb" aria-pressed="false">Comments</button><button id="fresh" hidden>New version ready: reload</button>
+ <button id="nb" aria-pressed="false">Comments</button><button id="newpin" hidden></button><button id="fresh" hidden>New version ready: reload</button>
 </div>
 <main id="stage"><canvas id="c" tabindex="0" aria-label="3D view. Arrow keys turn, Shift and arrow keys move, plus and minus zoom."></canvas><div id="tags"></div><div id="pins"></div>
 <div id="split" hidden role="separator" aria-label="Slider between the two versions"></div><div id="rings"></div><div id="msg"></div>
@@ -90,21 +91,21 @@ if(!gl)say('This browser cannot show 3D (WebGL 2 is off). Try Chrome, Edge, Fire
  layout(location=0) in vec3 p;uniform mat3 R;uniform vec3 T,off;uniform float Z;uniform vec2 K;out vec3 v,w;out float y;
  void main(){w=p;vec3 q=p+off;y=q.y;v=R*(q-T);gl_Position=vec4(v.x*K.x,v.y*K.y,-v.z*Z,1.);}`));
  gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,`#version 300 es
- precision highp float;in vec3 v,w;in float y;uniform vec4 M[24];uniform int Mn;uniform vec3 C,Lt;uniform float cut;uniform bool cutting;out vec4 o;
+ precision highp float;in vec3 v,w;in float y;uniform vec4 M[24],Mk[24];uniform int Mn;uniform vec3 C,Lt;uniform float cut;uniform bool cutting;out vec4 o;
  void main(){if(cutting){if(y>cut)discard;if(!gl_FrontFacing){o=vec4(.96,.86,.70,1.);return;}}
  vec3 n=normalize(cross(dFdx(v),dFdy(v)));float d=max(dot(n,Lt),0.);
  float s=pow(max(dot(n,normalize(Lt+vec3(0,0,1))),0.),40.);
- vec3 k=C;for(int i=0;i<Mn;i++){float m=distance(w,M[i].xyz)/M[i].w;if(m<1.)k=mix(k,vec3(.92,.45,.12),m>.94?.95:.42);}
+ vec3 k=C;for(int i=0;i<Mn;i++){float m=distance(w,M[i].xyz)/M[i].w;if(m<1.)k=mix(k,Mk[i].rgb,m>.94?.95*abs(Mk[i].a):Mk[i].a<0.?-.1*Mk[i].a:.42*Mk[i].a);}
  vec3 c=k*(.20+.16*n.z+.80*d)+.16*s;o=vec4(pow(c,vec3(1./1.6)),1.);}`));
  gl.linkProgram(prog);if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(prog));gl.useProgram(prog);
- U={};for(const n of['M','Mn','Z','R','T','off','K','C','Lt','cut','cutting'])U[n]=gl.getUniformLocation(prog,n);
+ U={};for(const n of['M','Mk','Mn','Z','R','T','off','K','C','Lt','cut','cutting'])U[n]=gl.getUniformLocation(prog,n);
  /* the same view for a version that carries textures: Ben's kind of render, with simple lights and a plain sky instead of real reflections */
  prog2=gl.createProgram();
  gl.attachShader(prog2,sh(gl.VERTEX_SHADER,`#version 300 es
  layout(location=0) in vec3 p;layout(location=1) in vec3 nr;layout(location=2) in vec2 uv;uniform mat3 R;uniform vec3 T,off;uniform float Z;uniform vec2 K;out vec3 v,w,nn;out vec2 t;out float y;
  void main(){w=p;t=uv;nn=R*nr;vec3 q=p+off;y=q.y;v=R*(q-T);gl_Position=vec4(v.x*K.x,v.y*K.y,-v.z*Z,1.);}`));
  gl.attachShader(prog2,sh(gl.FRAGMENT_SHADER,`#version 300 es
- precision highp float;in vec3 v,w,nn;in vec2 t;in float y;uniform vec4 M[24];uniform int Mn;uniform vec3 Lt;uniform float cut;uniform bool cutting,glows;uniform sampler2D color,nx,ny,rough,metal,glow;out vec4 o;
+ precision highp float;in vec3 v,w,nn;in vec2 t;in float y;uniform vec4 M[24],Mk[24];uniform int Mn;uniform vec3 Lt;uniform float cut;uniform bool cutting,glows;uniform sampler2D color,nx,ny,rough,metal,glow;out vec4 o;
  vec3 lamp(vec3 n,vec3 l,vec3 d,vec3 F0,float a){vec3 h=normalize(l+vec3(0,0,1));float nl=max(dot(n,l),0.),nv=max(n.z,.02),nh=max(dot(n,h),0.),q=nh*nh*(a*a-1.)+1.,D=a*a/(3.1416*q*q),k=a*.5,G=1./((nl*(1.-k)+k)*(nv*(1.-k)+k)*4.);
   vec3 F=F0+(1.-F0)*pow(1.-max(h.z,0.),5.);return(d/3.1416+F*D*G)*nl;}
  void main(){if(cutting){if(y>cut)discard;if(!gl_FrontFacing){o=vec4(.96,.86,.70,1.);return;}}
@@ -114,10 +115,10 @@ if(!gl)say('This browser cannot show 3D (WebGL 2 is off). Try Chrome, Edge, Fire
  float sky=mix(.55,1.,max(n.z,0.)),z=max(r,.42);z*=z;   // an even gray sky, and highlights kept soft so faint lines don't flash white
  vec3 q=(D+F)*sky*.42+1.1*lamp(n,normalize(Lt),D,F,z)+.35*lamp(n,normalize(vec3(-Lt.x,-Lt.y*.3,1.2)),D,F,z);
  if(glows)q+=texture(glow,s).rgb;q=pow(min(q,1.),vec3(1./2.2));
- for(int i=0;i<Mn;i++){float h=distance(w,M[i].xyz)/M[i].w;if(h<1.)q=mix(q,vec3(.95,.65,.35),h>.94?.95:.42);}
+ for(int i=0;i<Mn;i++){float h=distance(w,M[i].xyz)/M[i].w;if(h<1.)q=mix(q,Mk[i].rgb,h>.94?.95*abs(Mk[i].a):Mk[i].a<0.?-.1*Mk[i].a:.42*Mk[i].a);}
  o=vec4(q,1.);}`));
  gl.linkProgram(prog2);if(!gl.getProgramParameter(prog2,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(prog2));
- U2={};for(const n of['M','Mn','Z','R','T','off','K','Lt','cut','cutting','glows',...['color','nx','ny','rough','metal','glow']])U2[n]=gl.getUniformLocation(prog2,n);
+ U2={};for(const n of['M','Mk','Mn','Z','R','T','off','K','Lt','cut','cutting','glows',...['color','nx','ny','rough','metal','glow']])U2[n]=gl.getUniformLocation(prog2,n);
  gl.useProgram(prog2);['color','nx','ny','rough','metal','glow'].forEach((n,i)=>gl.uniform1i(U2[n],i));gl.useProgram(prog);
  gl.enable(gl.DEPTH_TEST);gl.enable(gl.SCISSOR_TEST);
 }
@@ -215,7 +216,7 @@ function paint(){if(!gl)return;const r=Math.min(devicePixelRatio||1,2),W=Math.ro
  P.forEach((p,i)=>{const g=geo(S.sel[i]);if(!g||p.cw<1)return;const y=H-Math.round((p.y+p.h)*r),dressed=g.skin?.on,u=dressed?U2:U;gl.useProgram(dressed?prog2:prog);
   gl.viewport(Math.round(p.x*r),y,Math.round(p.w*r),Math.round(p.h*r));gl.scissor(Math.round(p.cx*r),y,Math.round(p.cw*r),Math.round(p.h*r));
   gl.uniform2f(u.K,2*p.h/(S.span*p.w),2/S.span);gl.uniform3fv(u.off,g.off);gl.uniform1f(u.cut,g.top-(g.hi[1]-g.lo[1])*S.cut/1000);gl.bindVertexArray(g.va);
-  const k=marks(S.sel[i]).slice(-24);gl.uniform1i(u.Mn,k.length);if(k.length)gl.uniform4fv(u.M,k.flatMap(n=>[...n.point,n.radius]));if(dressed){g.skin.paint();return}
+  const k=marks(S.sel[i]).slice(-24);gl.uniform1i(u.Mn,k.length);if(k.length){gl.uniform4fv(u.M,k.flatMap(({n})=>[...n.point,n.radius]));gl.uniform4fv(u.Mk,k.flatMap(({n,a})=>[...INK[isPin(n)?1:0][dressed?1:0],isPin(n)?-a:a]))}if(dressed){g.skin.paint();return}
   for(let k=0;k<5;k++){const n=g.at[k+1]-g.at[k];if(!n)continue;const c=S.chg&&k?HEAT[k-1]:S.chg?[.50,.50,.49]:[.70,.665,.61];gl.uniform3fv(U.C,c);gl.drawElements(gl.TRIANGLES,3*n,gl.UNSIGNED_INT,12*g.at[k])}});
  gl.bindVertexArray(null);
  tags(P);pins(P);rings()}
@@ -300,10 +301,18 @@ cv.addEventListener('wheel',e=>{e.preventDefault();const u=e.deltaMode?30:1,lim=
 let pinch=1;cv.addEventListener('gesturestart',e=>{e.preventDefault();pinch=e.scale});cv.addEventListener('gesturechange',e=>{e.preventDefault();if(pts.size)return;zoom(pinch/e.scale,at(e));pinch=e.scale;draw()});cv.addEventListener('gestureend',e=>e.preventDefault());
 cv.onkeydown=e=>{const k={ArrowLeft:[-15,0],ArrowRight:[15,0],ArrowUp:[0,-15],ArrowDown:[0,15]}[e.key],c=[cv.clientWidth/2,cv.clientHeight/2];if(k&&e.shiftKey)pan(k[0]*-3,k[1]*-3);else if(k)turn(...k);else if('+='.includes(e.key))zoom(.85,c);else if(e.key==='-')zoom(1.18,c);else return;e.preventDefault();draw()};
 const sp=$('split');sp.onpointerdown=e=>sp.setPointerCapture(e.pointerId);sp.onpointermove=e=>{if(sp.hasPointerCapture(e.pointerId)){S.split=Math.max(.02,Math.min(.98,at(e)[0]/cv.clientWidth));draw()}};
-/* comments: a circle on the surface plus text. With a server they go to the chat; in a plain file they stay in this browser and can be copied */
-let N=[],note=null,hold=null,busy='';const KEY='comments:'+L.title,STATE={draft:'Not sent yet',sent:'Sent',read:'Read by the chat',done:'Done'};
+/* comments from the user and pins from Claude: a circle on the surface plus text, in one list with one set of numbers. With a server they go to the chat; in a plain file they stay in this browser and can be copied */
+let N=[],note=null,hold=null,busy='',edit=null,focus=0,tab='open',heard=false,viewed=null;const KEY='comments:'+L.title,SEEN='pins-seen:'+L.title;
+const isPin=n=>n.kind==='pin',gone=n=>n.status==='resolved',INK=[[[.92,.45,.12],[.95,.65,.35]],[[.08,.36,.95],[.35,.62,1]]];
+const STATE=n=>gone(n)?'Resolved':isPin(n)?{open:'Open',answered:'Answered, not read yet',read:'Claude has read your answer'}[n.status]:{sent:'Saved, not read yet',read:'Read by Claude'}[n.status]||'';
 const HELP={turn:'Drag to turn.',move:'Drag to move.',note:'Press on the model and drag outward to circle an area.'};function help(){$('help').textContent=HELP[S.tool]+(wheel==='move'?' Scroll with two fingers to move, pinch to zoom.':' Scroll or pinch to zoom.')}
-const marks=s=>{const M=L.models[s.m];return[...N.filter(n=>n.status!=='done'),...(note?[note]:[])].filter(n=>n.model===M.name&&(n.version===M.versions[s.v].name||M.align!=='center'))};
+/* a pin shows on the versions it names. A comment shows on its own version, and faded on later ones, to check whether it was dealt with */
+const strength=(n,s)=>{const M=L.models[s.m],v=M.versions[s.v].name;if(M.name!==n.model)return 0;if(isPin(n))return n.versions.includes(v)?1:0;return v===n.version?1:M.align!=='center'&&s.v>M.versions.findIndex(V=>V.name===n.version)?.35:0};
+const marks=s=>[...N.filter(n=>!gone(n)||n.id===focus),...(note?[note]:[])].map(n=>({n,a:strength(n,s)})).filter(k=>k.a).sort((a,b)=>(a.n.id===focus)-(b.n.id===focus));
+let seen=[];try{seen=JSON.parse(localStorage.getItem(SEEN))||[]}catch{}
+const mark=n=>n.id+'@'+n.published,unseen=()=>N.filter(n=>isPin(n)&&n.status==='open'&&!seen.includes(mark(n)));
+function see(n){if(!isPin(n)||seen.includes(mark(n)))return;seen=[...seen,mark(n)].slice(-300);try{localStorage.setItem(SEEN,JSON.stringify(seen))}catch{}news()}
+function news(){const k=unseen().length;$('newpin').hidden=!k;$('newpin').textContent=k>1?k+' new pins from Claude':'New pin from Claude'}
 function pick(pos){const P=panes(),i=P.findIndex(p=>pos[0]>=p.cx&&pos[0]<p.cx+p.cw&&pos[1]>=p.y&&pos[1]<=p.y+p.h),g=i<0?0:geo(S.sel[i]);if(!g)return null;
  const p=P[i],k=S.span/p.h,R=rot(),X=g.xyz,I=g.I,e=g.off.map((o,a)=>o-S.t[a]),c=[0,1,2].map(j=>R[3*j]*e[0]+R[3*j+1]*e[1]+R[3*j+2]*e[2]);
  c[0]-=(pos[0]-p.x-p.w/2)*k;c[1]+=(pos[1]-p.y-p.h/2)*k;const lim=S.cut?g.top-(g.hi[1]-g.lo[1])*S.cut/1000-g.off[1]:Infinity,[a,b,d,f,h,l,q,r,s]=R;let best=-Infinity,hit=null;
@@ -313,29 +322,60 @@ function pick(pos){const P=panes(),i=P.findIndex(p=>pos[0]>=p.cx&&pos[0]<p.cx+p.
   const z=q*pt[0]+r*pt[1]+s*pt[2];if(z>best){best=z;const m=[0,1,2].map(j=>X[B+j]-X[A+j]),w=[0,1,2].map(j=>X[C+j]-X[A+j]),n=[m[1]*w[2]-m[2]*w[1],m[2]*w[0]-m[0]*w[2],m[0]*w[1]-m[1]*w[0]],y=Math.hypot(...n)||1;hit={point:pt,normal:n.map(j=>j/y),s:S.sel[i],h:p.h}}}
  return hit}
 function startNote(pos){const h=pick(pos);if(!h)return;const M=L.models[h.s.m],r=S.span*.02;note={model:M.name,version:M.versions[h.s.v].name,point:h.point,normal:h.normal,radius:r,text:note?.text||'',status:'new'};hold={at:pos,h:h.h,r};draw()}
-function pins(P){const R=rot(),out=[];S.sel.forEach((s,i)=>{const g=geo(s),p=P[i];if(!g)return;for(const n of marks(s)){if(n===note)continue;const q=n.point.map((c,a)=>c+g.off[a]-S.t[a]),v=[0,1,2].map(j=>R[3*j]*q[0]+R[3*j+1]*q[1]+R[3*j+2]*q[2]),x=p.x+p.w/2+v[0]*p.h/S.span,y=p.y+p.h/2-v[1]*p.h/S.span;
-  if(x<p.cx||x>p.cx+p.cw||y<p.y||y>p.y+p.h)continue;const b=document.createElement('button');b.className='pin'+(R[6]*n.normal[0]+R[7]*n.normal[1]+R[8]*n.normal[2]<0?' far':'');b.textContent=n.id;b.title=n.text;b.style.left=x+'px';b.style.top=y+'px';b.onclick=()=>notes(true);out.push(b)}});$('pins').replaceChildren(...out)}
-async function api(path,body){if(!L.server){if(path==='add')N.push({...body,image:undefined,id:Math.max(0,...N.map(n=>n.id))+1,status:'draft'});if(path==='delete')N=N.filter(n=>n.id!==body.id);try{localStorage.setItem(KEY,JSON.stringify(N))}catch{}return}
- const r=await fetch('api/'+path,body?{method:'POST',headers:{'Content-Type':'application/json','X-Viewer':'1'},body:JSON.stringify(body)}:{});if(!r.ok)throw Error(await r.text());const j=await r.json();$('fresh').hidden=j.build===L.build;const s=JSON.stringify(j.comments);if(s!==JSON.stringify(N)){N=j.comments;return true}}
-async function act(path,body){busy='';try{await api(path,body)}catch(e){busy='Could not reach the server: '+e.message+'. Your text is still here; try again.';notes(true);return false}notes(true);draw();return true}
+function pins(P){const R=rot(),out=[];S.sel.forEach((s,i)=>{const g=geo(s),p=P[i];if(!g)return;for(const{n,a}of marks(s)){if(n===note)continue;const q=n.point.map((c,a)=>c+g.off[a]-S.t[a]),v=[0,1,2].map(j=>R[3*j]*q[0]+R[3*j+1]*q[1]+R[3*j+2]*q[2]),x=p.x+p.w/2+v[0]*p.h/S.span,y=p.y+p.h/2-v[1]*p.h/S.span;
+  if(x<p.cx||x>p.cx+p.cw||y<p.y||y>p.y+p.h)continue;const b=document.createElement('button');b.className='pin'+(isPin(n)?' claude':'')+(a<1?' old':'')+(n.id===focus?' on':'')+(R[6]*n.normal[0]+R[7]*n.normal[1]+R[8]*n.normal[2]<0?' far':'');b.textContent=n.id;b.title=n.text;const o=Math.max(0,n.radius*p.h/S.span*.72);b.style.left=Math.min(x+o,p.cx+p.cw-13)+'px';b.style.top=Math.max(y-o,p.y+13)+'px';b.onclick=()=>{focus=n.id;edit=null;if(isPin(n))see(n);notes(true);reveal();draw()};out.push(b)}});$('pins').replaceChildren(...out)}
+const local={add:b=>{N.push({...b,image:undefined,id:Math.max(0,...N.map(n=>n.id))+1,status:'sent'})},delete:b=>{N=N.filter(n=>n.id!==b.id)},edit:(b,n)=>{n.text=b.text},answer:(b,n)=>{n.answer=b.text;n.status='answered'},
+ resolve:(b,n)=>{n.status='resolved';n.outcome=b.outcome},reopen:(b,n)=>{n.status=!isPin(n)?'sent':n.answer?'answered':'open';delete n.outcome}};
+async function api(path,body){if(!L.server){if(local[path])local[path](body,N.find(n=>n.id===body.id));try{localStorage.setItem(KEY,JSON.stringify(N))}catch{}news();return}
+ const r=await fetch('api/'+path,body?{method:'POST',headers:{'Content-Type':'application/json','X-Viewer':'1'},body:JSON.stringify(body)}:{});if(!r.ok)throw oops(await r.text(),{said:r.status===409});const j=await r.json();$('fresh').hidden=j.build===L.build;
+ const new_=JSON.stringify(j.comments)!==JSON.stringify(N)||heard!==j.listening;heard=j.listening;if(new_)N=j.comments;news();return new_}
+async function act(path,body){busy='';try{await api(path,body)}catch(e){busy=e.said?e.message:'Could not reach the server: '+e.message+'. Your text is still here; try again.';if(e.said)try{await api('comments')}catch{}notes(true);return false}notes(true);draw();return true}
 async function saveNote(){if(!note?.text.trim())return;paint();const n={...note,image:cv.toDataURL('image/jpeg',.85),view:{sel:S.sel.map(s=>[L.models[s.m].name,L.models[s.m].versions[s.v].name]),yaw:S.yaw,pitch:S.pitch,roll:S.roll,span:S.span,t:S.t,mode:S.mode,cut:S.cut}};if(await act('add',n)){note=null;notes(true);draw()}}
-async function go(n){const w=n.view,sel=w.sel.map(([a,b])=>{const m=L.models.findIndex(M=>M.name===a);return{m,v:L.models[m]?.versions.findIndex(V=>V.name===b)??-1}}).filter(s=>s.m>=0&&s.v>=0);if(!sel.length){busy='That version is no longer in the viewer.';notes(true);return}
- S.sel=sel;S.open=sel[0].m;S.roll=w.roll;S.mode=w.mode;S.cut=w.cut;$('cut').value=w.cut;await show();Object.assign(S,{yaw:w.yaw,pitch:w.pitch,span:w.span,t:[...w.t]});controls();draw()}
-const asText=()=>N.map(n=>`#${n.id} ${n.model}, ${n.version}, at ${n.point.map(x=>x.toFixed(2)).join(', ')} (viewer axes), radius ${n.radius.toFixed(2)} ${L.unit}:\n${n.text}`).join('\n\n');
-function notes(open){const box=$('notes');if(open!==undefined)box.hidden=!open;const live=N.filter(n=>n.status!=='done').length;$('nb').textContent='Comments'+(live?` (${live})`:'');press($('nb'),!box.hidden);if(box.hidden)return;
- const typing=box.contains(document.activeElement)&&document.activeElement.tagName==='TEXTAREA',el=(t,x,c)=>{const e=document.createElement(t);if(x)e.textContent=x;if(c)e.className=c;return e},K=[el('h2','Comments')];
+/* open the view that a comment or pin was made in. Its circle always fits, also when this screen is much narrower than the one it was made on */
+const camera=()=>[S.yaw,S.pitch,S.roll,S.span,S.t,S.cut,S.mode,S.sel.map(s=>s.m+'.'+s.v)].join();
+function settle(n){const w=n.view,P=panes(),p=P[0];if(!p)return;Object.assign(S,{yaw:w.yaw,pitch:w.pitch,t:[...w.t]});const cw=Math.min(...P.map(q=>q.cw)),r=n.radius*1.3;S.span=Math.max(w.show?w.show*p.h/cw:w.span,2*r*p.h/cw,2*r);
+ const s=S.sel.find(s=>strength(n,s)===1)||S.sel[0],g=geo(s);if(g){const c=n.point.map((x,a)=>x+g.off[a]),R=rot(),d=c.map((x,a)=>x-S.t[a]),v=[0,1].map(j=>Math.abs(R[3*j]*d[0]+R[3*j+1]*d[1]+R[3*j+2]*d[2])+r);if(w.show||v[0]>S.span*cw/p.h/2||v[1]>S.span/2)S.t=c}
+ viewed={n,sig:camera()}}
+async function go(n,panel=true){const w=n.view,sel=w.sel.map(([a,b])=>{const m=L.models.findIndex(M=>M.name===a);return{m,v:L.models[m]?.versions.findIndex(V=>V.name===b)??-1}}).filter(s=>s.m>=0&&s.v>=0);see(n);focus=n.id;edit=null;busy='';if(gone(n)&&tab==='open')tab='all';if(!gone(n)&&tab==='resolved')tab='open';
+ if(!sel.length){busy=`The version that #${n.id} is about is no longer in the viewer.`;notes(true);return false}
+ S.sel=sel;S.open=sel[0].m;S.roll=w.roll;S.mode=w.mode;S.cut=w.cut;$('cut').value=w.cut;$('lib').classList.remove('on');if(panel){notes(true);reveal()}const run=show(),me=shown;await run;if(me!==shown)return false;settle(n);controls();draw();return true}
+const reveal=()=>{const b=$('notes'),e=b.querySelector('.note.on');if(e)b.scrollTop+=e.getBoundingClientRect().top-b.getBoundingClientRect().top-4};
+/* a link that ends in #7 opens the view of number 7 */
+async function openLink(){const m=/^#(\d+)$/.exec(location.hash);if(!m)return false;say(`Opening #${m[1]}`);try{await api('comments')}catch{}const n=N.find(n=>n.id===+m[1]);if(n&&await go(n))return true;if(n&&S.sel.length)return true;
+ S.open=-1;S.sel=[];show();say(`#${m[1]} is not in this viewer${n?' any more':''}. Choose a model from the list.`);return false}
+const about=n=>`${n.id}. ${n.model}, ${isPin(n)?n.versions.join(', '):n.version}`;
+const asText=()=>N.filter(n=>!isPin(n)||n.answer||n.outcome).map(n=>`#${n.id} ${n.model}, ${isPin(n)?n.versions.join(', '):n.version}, at ${n.point.map(x=>x.toFixed(2)).join(', ')} (viewer axes), radius ${n.radius.toFixed(2)} ${L.unit}:\n${n.text}${n.answer?'\nAnswer: '+n.answer:''}${gone(n)?'\nResolved'+(n.outcome?': '+n.outcome:''):''}`).join('\n\n');
+function notes(open){const box=$('notes');if(open!==undefined)box.hidden=!open;const live=N.filter(n=>!gone(n)).length;$('nb').textContent='Comments'+(live?` (${live})`:'');press($('nb'),!box.hidden);news();if(box.hidden)return;
+ const typing=box.contains(document.activeElement)&&/TEXTAREA|INPUT/.test(document.activeElement.tagName),el=(t,x,c)=>{const e=document.createElement(t);if(x)e.textContent=x;if(c)e.className=c;return e},K=[el('h2','Comments')],top=box.scrollTop;
+ if(L.server)K.push(el('p',heard?'Claude is listening. What you save is sent after a short pause.':'Claude is not listening right now. What you save is kept, and Claude will see it next time.'));
  if(busy){const e=el('p',busy);e.setAttribute('role','alert');e.style.color='#f0a58c';K.push(e)}
- if(note){K.push(el('p',`New comment on ${note.model}, ${note.version}`));const t=el('textarea');t.setAttribute('aria-label','Comment text');t.placeholder='What should change here?';t.value=note.text;t.oninput=()=>note.text=t.value;t.onkeydown=e=>{if(e.key==='Enter'&&(e.metaKey||e.ctrlKey))saveNote()};const g=el('div','','g');btn(g,'Save',saveNote);btn(g,'Cancel',()=>{note=null;notes(true);draw()});K.push(t,g)}
+ /* one text box at a time: a new comment, an answer, a changed text or an outcome */
+ const field=(o,label,hint,verb,done,cancel)=>{const t=el('textarea');t.setAttribute('aria-label',label);t.placeholder=hint;t.value=o.text;t.oninput=()=>o.text=t.value;t.onkeydown=e=>{if(e.key==='Enter'&&(e.metaKey||e.ctrlKey))done()};const g=el('div','','g');btn(g,verb,done);btn(g,'Cancel',cancel);return[t,g]};
+ if(note)K.push(el('p',`New comment on ${note.model}, ${note.version}`),...field(note,'Comment text','What should change here?','Save',saveNote,()=>{note=null;notes(true);draw()}));
  else if(!N.length)K.push(el('p','Choose Comment, then press on the model and drag outward to circle an area.'));
- const drafts=N.some(n=>n.status==='draft');if(N.length&&!note){const g=el('div','','g');if(L.server)btn(g,'Send to chat',()=>act('send',{})).disabled=!drafts;else btn(g,'Copy all as text',async e=>{const x=e.target;try{await navigator.clipboard.writeText(asText());x.textContent='Copied'}catch{const t=el('textarea');t.value=asText();box.append(t);t.select()}});K.push(g)}
- for(const n of[...N].reverse()){const d=el('article','','note'),b=el('button',`${n.id}. ${n.model}, ${n.version}`);b.onclick=()=>go(n);d.append(b,el('div',n.text));if(n.reply)d.append(el('blockquote',n.reply));const f=el('footer','');f.append(el('span',L.server?STATE[n.status]:''));btn(f,'Delete',()=>act('delete',{id:n.id}));d.append(f);K.push(d)}
- box.replaceChildren(...K);if(note&&(typing||!hold))box.querySelector('textarea')?.focus()}
+ if(N.length&&!note){const g=el('div','','g');for(const[k,t]of[['open','Open'],['resolved','Resolved'],['all','All']]){const c=k==='all'?N.length:N.filter(n=>gone(n)===(k==='resolved')).length;press(btn(g,`${t} (${c})`,()=>{tab=k;if(k==='open'&&gone(N.find(n=>n.id===focus)||{}))focus=0;notes(true);draw()}),tab===k)}K.push(g);
+  if(!L.server&&asText()){const g=el('div','','g');btn(g,'Copy all as text',async e=>{const x=e.target;try{await navigator.clipboard.writeText(asText());x.textContent='Copied'}catch{const t=el('textarea');t.value=asText();box.append(t);t.select()}});K.push(g)}}
+ const list=N.filter(n=>tab==='all'||gone(n)===(tab==='resolved'));if(N.length&&!list.length)K.push(el('p',tab==='open'?'Nothing open.':'Nothing resolved yet.'));
+ for(const n of[...list].reverse()){const pin=isPin(n),on=n.id===focus,d=el('article','','note'+(pin?' claude':'')+(on?' on':'')),b=el('a',(pin?'Claude: ':'')+about(n));b.href='#'+n.id;b.title='Open this view. The link can be copied.';b.onclick=e=>{if(e.ctrlKey||e.metaKey||e.shiftKey)return;e.preventDefault();go(n)};d.append(b,el('div',n.text));
+  const mine=edit?.id===n.id?edit:null,start=(kind,text='')=>()=>{edit={id:n.id,kind,text};busy='';notes(true)},stop=()=>{edit=null;notes(true)},send=(path,body)=>async()=>{const e=edit;if(await act(path,{id:n.id,...body()})){if(edit===e)edit=null;if(path==='resolve'&&focus===n.id)focus=0;notes(true);draw()}},canAnswer=pin&&(n.status==='open'||n.status==='answered');
+  if(canAnswer&&n.choices?.length){const g=el('div','','g');for(const c of n.choices)press(btn(g,c,send('answer',()=>({text:c}))),n.answer===c);d.append(g)}
+  if(n.answer&&!(canAnswer&&n.choices?.includes(n.answer)))d.append(el('blockquote',n.answer,'ans'));if(n.reply)d.append(el('blockquote',n.reply));if(n.outcome)d.append(el('div','Outcome: '+n.outcome,'ans'));
+  if(mine?.kind==='answer')d.append(...field(edit,'Your answer','Your answer','Answer',()=>edit.text.trim()&&send('answer',()=>({text:edit.text}))(),stop));
+  if(mine?.kind==='edit')d.append(...field(edit,'Comment text','','Save',()=>edit.text.trim()&&send('edit',()=>({text:edit.text}))(),stop));
+  if(mine?.kind==='resolve')d.append(...field(edit,'Outcome, optional','Outcome, optional. Such as: decided on 1.6 mm','Resolve',send('resolve',()=>({outcome:edit.text})),stop));
+  const f=el('footer',''),g=el('div','','g');f.append(el('span',L.server||gone(n)?STATE(n):''),g);
+  if(!mine){if(canAnswer)btn(g,n.answer?'Change answer':n.choices?.length?'Other answer':'Answer',start('answer',n.choices?.includes(n.answer)?'':n.answer||''));if(!pin&&n.status==='sent')btn(g,'Edit',start('edit',n.text));if(gone(n))btn(g,'Reopen',send('reopen',()=>({})));else btn(g,'Resolve',start('resolve'));if(!pin)btn(g,'Delete',()=>act('delete',{id:n.id}))}
+  d.append(f);K.push(d)}
+ box.replaceChildren(...K);box.scrollTop=top;if((note||edit)&&(typing||!hold))box.querySelector('textarea')?.focus()}
 for(const b of $('tools').querySelectorAll('button'))b.onclick=()=>{S.tool=b.dataset.t;for(const x of $('tools').querySelectorAll('button'))press(x,x===b);help();cv.style.cursor={turn:'grab',move:'move',note:'crosshair'}[S.tool];if(S.tool==='note')notes(true)};
-help();$('nb').onclick=()=>notes($('notes').hidden);$('fresh').onclick=()=>location.reload();
-if(L.server){const sync=async()=>{if(!document.hidden)try{flush();if(await api('comments')){if(!note)notes();draw()}}catch{}};sync();setInterval(sync,4000);document.addEventListener('visibilitychange',sync)}
-else try{N=JSON.parse(localStorage.getItem(KEY))||[];notes()}catch{}
-let size='';new ResizeObserver(()=>{const s=cv.clientWidth+'x'+cv.clientHeight;if(s!==size){size=s;refit();draw()}}).observe($('stage'));
+help();$('nb').onclick=()=>notes($('notes').hidden);$('newpin').onclick=()=>{const n=unseen()[0];if(n)go(n)};$('fresh').onclick=()=>location.reload();
+if(L.server){const sync=async()=>{if(!document.hidden)try{flush();if(await api('comments')){if(!note&&!edit)notes();draw()}}catch{}};sync();setInterval(sync,4000);document.addEventListener('visibilitychange',sync)}
+else{/* pins built into this file, with the answers this browser holds; its own comments make way if a number is taken */
+ let kept=[];try{kept=JSON.parse(localStorage.getItem(KEY))||[]}catch{}const P=L.pins||[],own=kept.filter(n=>!isPin(n)).map(n=>({...n,status:n.status==='resolved'?n.status:'sent'}));let top=Math.max(0,...P.map(n=>n.id),...own.map(n=>n.id));for(const n of own)if(P.some(p=>p.id===n.id))n.id=++top;
+ N=[...P.map(p=>kept.find(k=>isPin(k)&&mark(k)===mark(p))||p),...own];notes()}
+let size='';new ResizeObserver(()=>{const s=cv.clientWidth+'x'+cv.clientHeight;if(s!==size){size=s;if(viewed&&viewed.sig===camera())settle(viewed.n);else refit();draw()}}).observe($('stage'));
 $('built').textContent='Built '+L.built+'. Tick up to six versions, from any model, to compare them.';
-/* nothing opens by itself: the user chooses a model. On a phone the list is a drawer, so it starts open */
-if(gl){show();if(matchMedia('(max-width:820px)').matches)$('lib').classList.add('on')}
+/* nothing opens by itself: the user chooses a model, or came with a link to a comment or pin. On a phone the list is a drawer, so it starts open */
+const drawer=()=>{if(matchMedia('(max-width:820px)').matches)$('lib').classList.add('on')};
+if(gl){show();if(/^#\d+$/.test(location.hash))openLink().then(ok=>ok||drawer());else drawer();addEventListener('hashchange',openLink)}
 </script></body></html>

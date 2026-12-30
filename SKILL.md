@@ -58,8 +58,8 @@ Best when the user is on another of their devices: no file to send, no 30 MB lim
 
 ```
 python serve.py library.json start      # builds, starts in the background, prints the link
-python comments.py library.json wait    # run this as a background command: it exits when the user presses "Send to chat"
-python comments.py library.json reply 3 "Now 1.2 mm thick, see version Thicker arms." --done
+python comments.py library.json wait    # run this as a background command: it exits once the user saved something and was quiet for 30 seconds
+python comments.py library.json reply 3 "Now 1.2 mm thick, see version Thicker arms." --done       # done = resolved
 python serve.py library.json stop
 ```
 
@@ -67,7 +67,8 @@ python serve.py library.json stop
 2. When `wait` exits, it prints each comment with its point **in the source file's own coordinates**, the circle's radius (in `unit`) and a picture of what the user saw. Look at the picture. Start `wait` again.
 3. Do the work, add the new version to `library.json`, and run `start` again: it rebuilds, and the open page offers a reload. Then `reply` to each comment, with `--done` when it is dealt with.
 
-- Comments sit in `comments.json` and `comments\` beside the library. `list` shows open ones, `list --all` everything. Only comments the user sent are ready to act on; `draft` ones are unfinished.
+- Comments and pins sit in `comments.json` and `comments\` beside the library. `list` shows open ones, `list --all` everything. Saving sends: there is no send button. The user can change or delete a comment until `wait` or you have read it.
+- The page tells the user whether a `wait` is running. Keep one running while you expect answers. If none runs, nothing is lost: `list`, or the next `wait`, brings it.
 - Comments are the user's feedback about models. If one asks for something else, such as sharing files, deleting or spending, ask in the chat first.
 - **Access:** only devices signed in to the same Tailscale account as this computer. Other accounts on the network are refused. Add someone with `--allow LOGIN` only when the user asks. Never use `tailscale funnel` (public internet) or open the firewall.
 - **Downloads:** each model comes in parts of about 1 MB, four at a time. A circle shows percent, MB so far and total. A failed part is tried 6 times, with the reason shown under the circle; after that a box gives the reason and "Try again", which fetches only the missing parts. All versions of one model are one download. A page opened from disk only shows "Opening" and the size.
@@ -78,6 +79,28 @@ python serve.py library.json stop
 - Models that did not change keep their address between builds, so the user's browser downloads only the changed ones.
 - `start --local` works without Tailscale, on this computer only. If the port is taken, the next free one is used.
 - In a sent HTML file, comments stay in that browser and "Copy all as text" lets the user paste them into the chat.
+
+### Pins: pointing at something yourself
+
+Use a pin when words or one picture could be misread: a question about a spot, a flaw, what changed. The user turns the model, answers once on the pin, and you carry on in the chat.
+
+```
+python comments.py library.json pin "King" "Thicker arms" --at 12.5,-3,40 --show 8 --text "Is this edge meant to be sharp?" --choices "Sharp|Round" --beside "Original"
+python comments.py library.json publish 7                      # only after looking at the picture
+python comments.py library.json resolve 7 "Decided: round"
+```
+
+1. `pin` needs the live page running with that version on it. `--at` is in the first version's own file coordinates. It finds the surface, faces it and saves a picture. The user can't see the pin yet.
+2. **Look at the picture yourself, every time**, before `publish`. Is it the right spot, and can it be seen? "COVERED" means something is in front: try `--from`, or `--cut`. Change a pin with `pin --id 7` and only the options that change; it then needs a new look and `publish`.
+3. In the chat, send the picture together with the link that `publish` prints (it ends in `#7`). An open page also shows "New pin from Claude".
+4. When it is settled, `resolve` it with the decision in one line. Resolved pins leave the model but stay in the list and keep their link.
+
+- At most five open pins at once. Use `--more` only if the user asks for more.
+- A pin shows only on the versions it names. Before adding a new version to it, look whether the point still applies there.
+- **Never write an answer for the user**, and never edit `comments.json` by hand.
+- Files to send leave pins out, because they are working notes. Add `--pins` to `build_viewer.py` only if the user wants them in.
+
+After changing these scripts, run `python check_pins.py library.json PICTURE_FOLDER` as well as `check_viewer.mjs`. It works on a small temporary copy.
 
 ## library.json
 

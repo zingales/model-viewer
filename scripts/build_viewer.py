@@ -100,7 +100,7 @@ def model(L, m, base):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("library"); ap.add_argument("output", nargs="?"); ap.add_argument("--only", help="comma-separated model names"); ap.add_argument("--folder", action="store_true"); ap.add_argument("--site", action="store_true", help="for serve.py"); ap.add_argument("--main", action="store_true", help="only the main line, without unused options")
+    ap.add_argument("library"); ap.add_argument("output", nargs="?"); ap.add_argument("--only", help="comma-separated model names"); ap.add_argument("--folder", action="store_true"); ap.add_argument("--site", action="store_true", help="for serve.py"); ap.add_argument("--pins", action="store_true", help="include the open pins from Claude; left out otherwise, because they are working notes"); ap.add_argument("--main", action="store_true", help="only the main line, without unused options")
     arg = ap.parse_args(); t0 = time.time(); lib = Path(arg.library).resolve(); L = json.loads(lib.read_text(encoding="utf-8-sig"))
     for k, d in dict(title="Models", output="viewer.html", unit="mm", line_up="bottom", change_levels=[0.01, 0.03, 0.1, 0.25]).items(): L.setdefault(k, d)
     if len(L["change_levels"]) != 4 or L["line_up"] not in ("top", "bottom"): raise SystemExit("change_levels needs 4 numbers; line_up is top or bottom")
@@ -130,6 +130,11 @@ def main():
     for m, r in zip(L["models"], R):
         page["models"].append(dict(name=m["name"], size=len(r["data"]) + len(r["levels"]) + len(r["skin"]), skins=r["table"], spots=m.get("spots", L.get("spots")), pic=r["pic"], nv=r["info"]["nv"], nt=r["info"]["nt"], count=r["info"]["versions"], sums=r["sums"], changes=r["changes"], align=r["align"], now=m["_now"], box=r["box"],
                                    versions=[dict({k: v[k] for k in ("name", "date", "note") if k in v}, **h) for v, h in zip(m["versions"], m["_h"])]))
+    if arg.pins and not arg.site:
+        import comments
+        have = {m["name"]: [v["name"] for v in m["versions"]] for m in L["models"]}; pins = [c for c in comments.public(comments.load(lib)["comments"]) if c.get("kind") == "pin" and c["status"] != "resolved"]
+        page["pins"] = [dict({k: v for k, v in c.items() if k in ("kind", "id", "model", "text", "choices", "point", "normal", "radius", "view", "published")}, versions=vs, status="open") for c in pins if (vs := [v for v in c["versions"] if v in have.get(c["model"], [])])]
+        print(f"included {len(page['pins'])} pin(s) from Claude")
     if arg.folder:
         if arg.site: page["part"] = serve.PART
         d = out.with_name(out.stem + "_files"); d.mkdir(exist_ok=True); page["folder"] = d.name

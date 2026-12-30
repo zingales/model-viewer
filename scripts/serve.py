@@ -34,6 +34,13 @@ def shared(exe):
     except (OSError, ValueError, subprocess.SubprocessError): return set()
     return {int(p) for c in [j, *(j.get("Foreground") or {}).values()] for p in (c.get("TCP") or {})}
 
+class Refused(Exception): pass
+
+def listening(lib):
+    """is a chat waiting for comments right now? comments.py renews this mark while it waits"""
+    try: return time.time() - (site(lib) / "listening").stat().st_mtime < 10
+    except OSError: return False
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"; timeout = 60
     def log_message(self, *a): pass
@@ -73,9 +80,11 @@ class Handler(BaseHTTPRequestHandler):
                 with f.open("rb") as o: o.seek(int(m[2]) * PART); b = o.read(PART)
                 if b: return self.send(200, b, "application/octet-stream", "private, max-age=31536000, immutable")
         if path.startswith("/index_files/"): self.note(f"asked for {path[:80]}, which is not there")
-        if path == "/api/comments": return self.send(200, dict(comments=comments.load(s.lib)["comments"], build=(s.site / "build.txt").read_text()))
+        if path == "/api/comments": return self.state()
         if path == "/api/sharing" and self.who() == "this computer": return self.send(200, dict(own=bool(s.ts and s.ts.poll() is None)))
         self.send(404, "Not found", "text/plain")
+    def state(self):
+        s = self.server; self.send(200, dict(comments=comments.public(comments.load(s.lib)["comments"]), listening=listening(s.lib), build=(s.site / "build.txt").read_text()))
     def do_POST(self):
         s = self.server; who = self.who(); n = int(self.headers.get("Content-Length") or 0); self.close_connection = True
         # the extra header can't be sent by another web page, so other sites can't post here through the user's browser
@@ -96,19 +105,34 @@ class Handler(BaseHTTPRequestHandler):
                 if not c["text"] or len(c["point"]) != 3 or len(json.dumps(c["view"])) > 4000: raise ValueError
                 img = str(b.get("image", "")); jpg = base64.b64decode(img.split(",", 1)[1]) if img.startswith("data:image/jpeg;base64,") else b""
                 def add(d):
-                    c.update(id=d["next"], status="draft", by=who, made=datetime.now().isoformat(timespec="seconds")); d["next"] += 1; d["comments"].append(c)
+                    c.update(id=d["next"], status="sent", by=who, made=datetime.now().isoformat(timespec="seconds"), saved=time.time()); d["next"] += 1; d["comments"].append(c)
                     if jpg[:3] == b"\xff\xd8\xff": p = s.lib.parent / "comments"; p.mkdir(exist_ok=True); (p / f"{c['id']}.jpg").write_bytes(jpg)
                 comments.change(s.lib, add)
             elif do == "/api/delete":
-                i = int(b["id"]); comments.change(s.lib, lambda d: d.update(comments=[c for c in d["comments"] if c["id"] != i])); (s.lib.parent / "comments" / f"{i}.jpg").unlink(missing_ok=True)
-            elif do == "/api/send":
-                def go(d):
-                    for c in d["comments"]:
-                        if c["status"] == "draft": c["status"] = "sent"
-                comments.change(s.lib, go)
+                i = int(b["id"])
+                def drop(d):
+                    if comments.find(d, i).get("kind") == "pin": raise Refused("Pins from Claude can be resolved, not deleted.")
+                    d["comments"] = [c for c in d["comments"] if c["id"] != i]
+                comments.change(s.lib, drop); (s.lib.parent / "comments" / f"{i}.jpg").unlink(missing_ok=True)
+            elif do in ("/api/edit", "/api/answer"):
+                text = str(b["text"]).strip()[:4000]
+                if not text: raise ValueError
+                def put(d):
+                    c = comments.find(d, int(b["id"])); pin = c.get("kind") == "pin"
+                    if pin != (do == "/api/answer"): raise ValueError
+                    if c["status"] not in (("open", "answered") if pin else ("sent",)): raise Refused("Claude has already read this, so it can't be changed. Carry on in the chat.")
+                    if pin: c.update(answer=text, answer_by=who, status="answered")
+                    else: c["text"] = text
+                    c["saved"] = time.time()
+                comments.change(s.lib, put)
+            elif do == "/api/resolve":
+                comments.change(s.lib, lambda d: comments.resolve(comments.find(d, int(b["id"])), str(b.get("outcome") or "").strip()[:400], who, True))
+            elif do == "/api/reopen":
+                comments.change(s.lib, lambda d: comments.reopen(comments.find(d, int(b["id"]))))
             else: return self.send(404, "Not found", "text/plain")
+        except Refused as e: return self.send(409, str(e), "text/plain; charset=utf-8")
         except (KeyError, ValueError, TypeError, StopIteration, AttributeError): return self.send(400, "That comment could not be read", "text/plain")
-        self.send(200, dict(comments=comments.load(s.lib)["comments"], build=(s.site / "build.txt").read_text()))
+        self.state()
 
 def run(lib, port, allow, local):
     d = site(lib); exe, name, login = (None, None, None) if local else me()
