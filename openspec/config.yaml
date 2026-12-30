@@ -1,0 +1,15 @@
+schema: spec-driven
+
+context: |
+  - This repo is public. Keep personal details, private links and names of the user's devices out of specs, proposals and examples.
+  - It is also the installed skill: an edit here is live at once for every session and project that uses it.
+  - Models are never simplified, decimated or rounded.
+  - A sent page must work offline, from disk, with nothing to install. Say what each feature does in both kinds of page: live (served, comments reach the chat) and sent file (comments stay in that browser).
+  - Existing library.json and comments.json files must keep working.
+  - The live page stays private to the user's own Tailscale account unless they add someone.
+  - Write for the user in plain words.
+
+rules:
+  tasks:
+    - Include extending scripts/check_viewer.mjs for new behavior, and running it on a page opened from disk and on a served one. Test comments on a copy of a library, never the user's own.
+    - Include updating SKILL.md when usage changes.
