@@ -74,6 +74,7 @@ python serve.py library.json stop
 - **Something failed?** `python serve.py library.json problems` lists the last 60 problems with time, device, model, part and reason: from the page (network, memory, graphics) and from the server (sending cut off, access refused). Read it before guessing.
 - `python serve.py library.json status` tests the link itself. Run it before telling the user that the page is live, above all after a restart of the computer. "NOT WORKING" means only this computer can open it.
 - `start` also restarts a server whose scripts have been updated or whose link stopped answering, on the same link, once the build has succeeded.
+- Never run `tailscale serve` by hand for a page: `start` repairs sharing. "NOT RESTARTED" means a program that the page did not start holds its link. Find whose it is and ask before ending it.
 - Models that did not change keep their address between builds, so the user's browser downloads only the changed ones.
 - `start --local` works without Tailscale, on this computer only. If the port is taken, the next free one is used.
 - In a sent HTML file, comments stay in that browser and "Copy all as text" lets the user paste them into the chat.

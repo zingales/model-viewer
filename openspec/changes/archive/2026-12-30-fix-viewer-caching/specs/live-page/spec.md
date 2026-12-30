@@ -31,3 +31,14 @@ The `start` command SHALL restart a page that is running but does not answer at 
 #### Scenario: Repair does not work
 - **WHEN** the address still does not answer after starting
 - **THEN** `start` says so and ends with an error code instead of reporting success
+
+### Requirement: Start never takes down a page it can't bring back
+Before restarting a page, `start` SHALL check whether another program holds the page's Tailscale port, and if so SHALL leave the page running and say what to do.
+
+#### Scenario: Someone else shares the page
+- **WHEN** the page needs a restart, but its Tailscale port is held by a program that the page did not start
+- **THEN** the page keeps running with the newly built models, and `start` explains the problem and ends with an error code
+
+#### Scenario: Port held when nothing is running
+- **WHEN** the page is not running and another program holds its Tailscale port
+- **THEN** `start` uses the next free port and says that the link is different and why

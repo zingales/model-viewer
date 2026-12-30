@@ -28,6 +28,12 @@ def me():
     if j["BackendState"] != "Running": raise SystemExit("Tailscale is not connected.")
     return exe, j["Self"]["DNSName"].rstrip("."), j["User"][str(j["Self"]["UserID"])]["LoginName"]
 
+def shared(exe):
+    """ports that Tailscale is sharing now, by this page or by anyone else on this computer"""
+    try: j = json.loads(subprocess.run([exe, "serve", "status", "--json"], stdin=subprocess.DEVNULL, capture_output=True, timeout=20).stdout.decode("utf-8", "replace"))
+    except (OSError, ValueError, subprocess.SubprocessError): return set()
+    return {int(p) for c in [j, *(j.get("Foreground") or {}).values()] for p in (c.get("TCP") or {})}
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"; timeout = 60
     def log_message(self, *a): pass
@@ -68,6 +74,7 @@ class Handler(BaseHTTPRequestHandler):
                 if b: return self.send(200, b, "application/octet-stream", "private, max-age=31536000, immutable")
         if path.startswith("/index_files/"): self.note(f"asked for {path[:80]}, which is not there")
         if path == "/api/comments": return self.send(200, dict(comments=comments.load(s.lib)["comments"], build=(s.site / "build.txt").read_text()))
+        if path == "/api/sharing" and self.who() == "this computer": return self.send(200, dict(own=bool(s.ts and s.ts.poll() is None)))
         self.send(404, "Not found", "text/plain")
     def do_POST(self):
         s = self.server; who = self.who(); n = int(self.headers.get("Content-Length") or 0); self.close_connection = True
@@ -107,9 +114,9 @@ def run(lib, port, allow, local):
     d = site(lib); exe, name, login = (None, None, None) if local else me()
     s = ThreadingHTTPServer(("127.0.0.1", port), Handler); s.daemon_threads = True
     s.lib, s.site, s.name, s.allow, s.token = Path(lib).resolve(), d, name and name.lower(), {login, *allow} - {None}, secrets.token_hex(16)
-    ts = None
+    ts = s.ts = None
     if not local:
-        ts = subprocess.Popen([exe, "serve", f"--http={port}", f"http://127.0.0.1:{port}"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=(d / "tailscale.log").open("w"))   # runs only while we do
+        ts = s.ts = subprocess.Popen([exe, "serve", f"--http={port}", f"http://127.0.0.1:{port}"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=(d / "tailscale.log").open("w"))   # runs only while we do
         time.sleep(2)
         if ts.poll() is not None: raise SystemExit("Tailscale would not share the page: " + (d / "tailscale.log").read_text()[-500:])
     url = f"http://127.0.0.1:{port}/" if local else f"http://{name}:{port}/"
@@ -127,6 +134,13 @@ def running(d):
     try:
         j = json.loads((d / "server.json").read_text()); urllib.request.urlopen(f"http://127.0.0.1:{j['port']}/api/comments", timeout=5).read(); return j
     except (OSError, ValueError): return None
+
+def taken(j):
+    """is the page's Tailscale port held by a program that the page did not start? Then a restart could not get the same link back"""
+    exe = tailscale()
+    if not exe or "//127.0.0.1" in j["url"] or j["port"] not in shared(exe): return False
+    try: return not json.loads(urllib.request.urlopen(f"http://127.0.0.1:{j['port']}/api/sharing", timeout=5).read())["own"]
+    except (OSError, ValueError, KeyError): return False       # a server from before this check
 
 def trouble(j, tries=1):
     """why the address the user was given does not answer, or None if it does. The Tailscale side is a process of its own and can end by itself"""
@@ -166,12 +180,21 @@ def main():
     subprocess.run([sys.executable, "-B", str(HERE / "build_viewer.py"), str(lib), "--site"], check=True)
     why = j and trouble(j, 2)
     if j and not why and j.get("code") == code(): return print(f"already running at {j['url']}, now with the new build")
+    if j and taken(j):
+        raise SystemExit(f"NOT RESTARTED: another program is sharing port {j['port']} through Tailscale, so a restart would lose {j['url']}. The page was left running with the new build, "
+                         + (f"but that address does not answer ({why})" if why else "and that address answers, but its scripts are the old ones")
+                         + f". Find who started 'tailscale serve --http={j['port']}', have them end it, then run start again.")
     if j:                                          # its scripts changed, or its address stopped answering: same link, same people, new server
         print(f"restarting the server, because {'its address does not answer: ' + why if why else 'its scripts were updated'}"); port = j["port"]; local = "//127.0.0.1" in j["url"]; allow = sorted({*allow, *j["allow"]}); stop()
     import socket
+    exe = None if local else tailscale(); first = port; held = shared(exe) if exe else set()
+    for _ in range(10):                            # after a stop, Tailscale needs a moment to let go
+        if not (j and port in held): break
+        time.sleep(1); held = shared(exe)
     for port in range(port, port + 20):
         with socket.socket() as k:
-            if k.connect_ex(("127.0.0.1", port)): break
+            if port not in held and k.connect_ex(("127.0.0.1", port)): break
+    if port != first: print(f"NOTE: port {first} is in use by {'another program sharing through Tailscale' if first in held else 'another program'}, so the link is different: port {port}")
     log = (d / "server.log").open("w"); opt = dict(creationflags=0x00000008 | 0x00000200 | 0x01000000) if os.name == "nt" else dict(start_new_session=True)
     cmd = [sys.executable, "-B", str(HERE / "serve.py"), str(lib), "run", "--port", str(port), *(["--local"] if local else []), *sum((["--allow", x] for x in allow), [])]
     try: p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=log, stderr=log, **opt)

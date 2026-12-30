@@ -9,6 +9,7 @@ Every build gives every textured model a new file name, even when nothing in it 
 - A model that did not change keeps its file name from build to build, so browsers use the copy they already have.
 - `status` tests the address the user was given, not only this computer's own, and says plainly when it does not answer.
 - `start` repairs a page whose Tailscale address stopped answering, and only reports success after testing it.
+- `start` leaves the page running if another program holds its link, instead of stopping a page it can't bring back.
 
 ## Capabilities
 

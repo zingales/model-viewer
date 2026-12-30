@@ -16,6 +16,7 @@ Model files are named by a hash of their content. Shapes and change levels come 
 - **Leave the other two gzip calls alone for now.** Their results are saved, so they repeat. Changing them would make every model of every library rebuild once. `send-only-new-versions` replaces that code and will fix them there. Until then, a model gets a new name if the saved results are deleted.
 - **Test the address from this computer.** The request goes through the Tailscale helper, so it fails when the helper is gone. It cannot prove that another device has a connection, so the wording is "answers at its address".
 - **Under WSL, use the Windows `curl.exe` for that request**, because WSL may not know Tailscale names.
+- **The page itself says whether its own Tailscale helper is alive.** Then a shared port with no helper of its own must belong to someone else. Comparing process numbers was the alternative, but those get reused and differ under WSL. `start` never ends a program that the page did not start.
 - **Skip any system proxy**, which would give wrong answers for a private address.
 
 ## Risks / Trade-offs
