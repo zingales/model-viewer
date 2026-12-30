@@ -54,7 +54,7 @@ def skin(m, base, L, sums):
         z = np.load(f); get = lambda k, d: v.get(k, m.get(k, L.get(k, d))); o = np.argsort(z["part"], kind="stable")
         co = read_model.place(z["co"].astype("<f4").view("<u4"), get("up", "+Z"), get("front", "-Y"), get("scale", 1)); nr = read_model.place(z["nrm"].astype("<f4").view("<u4"), get("up", "+Z"), get("front", "-Y"))
         if total(co) != sums[i]: raise SystemExit(f"{m['name']}, {v['name']}: the render file's triangles are not those of {v['file']}")
-        a = np.concatenate([co.view("<f4"), nr.view("<f4"), z["uv"].astype("<f4")], 2)[o].astype("<f4"); g = gzip.compress(a.tobytes(), 6); t = dict(at=len(blob), size=len(g), parts=[]); blob += g
+        a = np.concatenate([co.view("<f4"), nr.view("<f4"), z["uv"].astype("<f4")], 2)[o].astype("<f4"); g = gzip.compress(a.tobytes(), 6, mtime=0); t = dict(at=len(blob), size=len(g), parts=[]); blob += g
         for k, (w, h) in enumerate(z["size"].tolist()):
             q = dict(n=int((z["part"] == k).sum()), w=w, h=h, maps={})
             for s in ("color", "nx", "ny", "rough", "metal", "glow"):
@@ -134,7 +134,7 @@ def main():
         if arg.site: page["part"] = serve.PART
         d = out.with_name(out.stem + "_files"); d.mkdir(exist_ok=True); page["folder"] = d.name
         keep = set()
-        for m, r in zip(page["models"], R):                  # named by content, so an open page never mixes two builds
+        for m, r in zip(page["models"], R):                  # named by content, so an open page never mixes two builds and a browser keeps what did not change (so no build times in the data)
             m["data"] = hashlib.sha256((r["data"] + r["levels"]).encode() + r["skin"]).hexdigest()[:24]; f = d / f"{m['data']}.{'bin' if arg.site else 'js'}"; keep.add(f.name)
             a, b = base64.b64decode(r["data"]), base64.b64decode(r["levels"]); m["cut"] = len(a); m["cut2"] = len(a) + len(b)
             # the server sends the plain data in parts; a page opened from disk can only load scripts, so there it is text

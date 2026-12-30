@@ -72,7 +72,9 @@ python serve.py library.json stop
 - **Access:** only devices signed in to the same Tailscale account as this computer. Other accounts on the network are refused. Add someone with `--allow LOGIN` only when the user asks. Never use `tailscale funnel` (public internet) or open the firewall.
 - **Downloads:** each model comes in parts of about 1 MB, four at a time. A circle shows percent, MB so far and total. A failed part is tried 6 times, with the reason shown under the circle; after that a box gives the reason and "Try again", which fetches only the missing parts. All versions of one model are one download. A page opened from disk only shows "Opening" and the size.
 - **Something failed?** `python serve.py library.json problems` lists the last 60 problems with time, device, model, part and reason: from the page (network, memory, graphics) and from the server (sending cut off, access refused). Read it before guessing.
-- `start` also restarts a server whose scripts have been updated, on the same link, once the build has succeeded.
+- `python serve.py library.json status` tests the link itself. Run it before telling the user that the page is live, above all after a restart of the computer. "NOT WORKING" means only this computer can open it.
+- `start` also restarts a server whose scripts have been updated or whose link stopped answering, on the same link, once the build has succeeded.
+- Models that did not change keep their address between builds, so the user's browser downloads only the changed ones.
 - `start --local` works without Tailscale, on this computer only. If the port is taken, the next free one is used.
 - In a sent HTML file, comments stay in that browser and "Copy all as text" lets the user paste them into the chat.
 

@@ -128,6 +128,20 @@ def running(d):
         j = json.loads((d / "server.json").read_text()); urllib.request.urlopen(f"http://127.0.0.1:{j['port']}/api/comments", timeout=5).read(); return j
     except (OSError, ValueError): return None
 
+def trouble(j, tries=1):
+    """why the address the user was given does not answer, or None if it does. The Tailscale side is a process of its own and can end by itself"""
+    url = j["url"] + "api/comments"; exe = tailscale() or ""
+    for i in range(tries):
+        if i: time.sleep(1)
+        try:
+            if exe.startswith("/mnt/") and "//127.0.0.1" not in url:       # WSL may not know Tailscale names, Windows does
+                r = subprocess.run(["/mnt/c/Windows/System32/curl.exe", "-sS", "--noproxy", "*", "-m", "8", "-o", "NUL", "-w", "%{http_code}", url], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=20)
+                if r.stdout.strip() == "200": return None
+                why = r.stderr.strip() or f"it answered {r.stdout.strip()}"
+            else: urllib.request.build_opener(urllib.request.ProxyHandler({})).open(url, timeout=8).read(); return None
+        except (OSError, ValueError, subprocess.SubprocessError) as e: why = str(getattr(e, "reason", e))
+    return why
+
 def main():
     a = sys.argv[1:]; allow = []; port = 8420; local = "--local" in a; a = [x for x in a if x != "--local"]
     while "--allow" in a: i = a.index("--allow"); allow.append(a[i + 1]); del a[i:i + 2]
@@ -137,7 +151,10 @@ def main():
     if do == "run": return run(lib, port, allow, local)
     if do == "problems":
         f = d / "problems.log"; return print("\n".join(f.read_text(encoding="utf-8").splitlines()[-60:]) if f.exists() else "none recorded")
-    if do == "status": return print(f"running at {j['url']} for {', '.join(j['allow']) or 'this computer only'}" if j else "not running")
+    if do == "status":
+        if not j: return print("not running")
+        if why := trouble(j, 2): raise SystemExit(f"NOT WORKING: the page runs on this computer, but {j['url']} does not answer, so other devices can't open it ({why}). Repair it with: serve.py library.json start")
+        return print(f"running at {j['url']} for {', '.join(j['allow']) or 'this computer only'} (tested: that address answers)")
     def stop():
         r = urllib.request.Request(f"http://127.0.0.1:{j['port']}/api/stop", json.dumps(dict(token=j["token"])).encode(), {"X-Viewer": "1", "Content-Type": "application/json"}); urllib.request.urlopen(r, timeout=10).read()
         for _ in range(300):
@@ -147,9 +164,10 @@ def main():
         if not j: return print("not running")
         stop(); return print("stopped")
     subprocess.run([sys.executable, "-B", str(HERE / "build_viewer.py"), str(lib), "--site"], check=True)
-    if j and j.get("code") == code(): return print(f"already running at {j['url']}, now with the new build")
-    if j:                                          # the scripts changed since it started: same link, same people, new server
-        print("restarting the server, because its scripts were updated"); port = j["port"]; local = "//127.0.0.1" in j["url"]; allow = sorted({*allow, *j["allow"]}); stop()
+    why = j and trouble(j, 2)
+    if j and not why and j.get("code") == code(): return print(f"already running at {j['url']}, now with the new build")
+    if j:                                          # its scripts changed, or its address stopped answering: same link, same people, new server
+        print(f"restarting the server, because {'its address does not answer: ' + why if why else 'its scripts were updated'}"); port = j["port"]; local = "//127.0.0.1" in j["url"]; allow = sorted({*allow, *j["allow"]}); stop()
     import socket
     for port in range(port, port + 20):
         with socket.socket() as k:
@@ -160,7 +178,9 @@ def main():
     except PermissionError: opt["creationflags"] &= ~0x01000000; p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=log, stderr=log, **opt)
     for _ in range(60):
         time.sleep(.5); j = running(d)
-        if j: return print(f"running at {j['url']}\nopen to: {', '.join(j['allow']) or 'this computer only'}")
+        if j:
+            if why := trouble(j, 15): raise SystemExit(f"NOT WORKING: the page runs on this computer, but {j['url']} does not answer ({why}). Is Tailscale connected?")
+            return print(f"running at {j['url']}\nopen to: {', '.join(j['allow']) or 'this computer only'}")
         if p.poll() is not None: break
     raise SystemExit("did not start: " + (d / "server.log").read_text()[-800:])
 if __name__ == "__main__": main()
