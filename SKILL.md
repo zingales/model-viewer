@@ -16,7 +16,7 @@ A `library.json` in the project lists models, their versions (oldest first), wha
 
 ## Steps
 
-1. **Library.** Read `library.json` again before changing it, because another session may have. Add the new version last in its model, with its history (below). If there is no library: `python new_library.py FOLDER library.json "Title"` (subfolder = model, files inside = versions), or write it by hand when versions sit in parallel folders, such as `before/king.stl` and `after/king.stl`. Fix names, order and notes.
+1. **Library.** Read `library.json` again before changing it, because another session may have. Add the new version last in its model, with its history (below): then the user's browser downloads only what is new in it. Replacing, removing or moving an earlier version means the later ones may be downloaded again. If there is no library: `python new_library.py FOLDER library.json "Title"` (subfolder = model, files inside = versions), or write it by hand when versions sit in parallel folders, such as `before/king.stl` and `after/king.stl`. Fix names, order and notes.
 2. **Build:** `python build_viewer.py library.json`. Needs numpy. Unchanged models come from a cache.
 3. **Check:** `node check_viewer.mjs viewer.html PICTURE_FOLDER`. Needs Node 22+ and Chrome or Edge. Compares every version with its source, tries the controls, saves pictures. Look at `1_start`: is it upright and facing front? If not, set `up` and `front`.
 4. **Send** the HTML file.
@@ -25,7 +25,7 @@ A `library.json` in the project lists models, their versions (oldest first), wha
 |---|---|
 | Leave out unused options | `build_viewer.py library.json --main` keeps only the main line, with the same labels |
 | A few models to send | `build_viewer.py library.json out.html --only "King,Queen"` |
-| The whole set | `--folder` puts each model in its own file in `NAME_files\`, loaded when clicked. Share page and folder together, through Dropbox or a zip |
+| The whole set | `--folder` puts each version in its own file in `NAME_files\`, loaded when ticked. Share page and folder together, through Dropbox or a zip |
 
 Rough size: 5 to 9 MB per million triangles for the first version. Later versions add only what changed, if unchanged areas keep identical triangles.
 
@@ -71,12 +71,12 @@ python serve.py library.json stop
 - The page tells the user whether a `wait` is running. Keep one running while you expect answers. If none runs, nothing is lost: `list`, or the next `wait`, brings it.
 - Comments are the user's feedback about models. If one asks for something else, such as sharing files, deleting or spending, ask in the chat first.
 - **Access:** only devices signed in to the same Tailscale account as this computer. Other accounts on the network are refused. Add someone with `--allow LOGIN` only when the user asks. Never use `tailscale funnel` (public internet) or open the firewall.
-- **Downloads:** each model comes in parts of about 1 MB, four at a time. A circle shows percent, MB so far and total. A failed part is tried 6 times, with the reason shown under the circle; after that a box gives the reason and "Try again", which fetches only the missing parts. All versions of one model are one download. A page opened from disk only shows "Opening" and the size.
+- **Downloads:** each model comes in parts of about 1 MB, four at a time. A circle shows percent, MB so far and total. A failed part is tried 6 times, with the reason shown under the circle; after that a box gives the reason and "Try again", which fetches only the missing parts. Only the ticked versions are downloaded, and ticking another adds only what is missing. A large sword with 16 versions: 50 MB for all, 48 MB for the newest alone, 1 MB when that one is added to the others. A page opened from disk only shows "Opening" and the size.
 - **Something failed?** `python serve.py library.json problems` lists the last 60 problems with time, device, model, part and reason: from the page (network, memory, graphics) and from the server (sending cut off, access refused). Read it before guessing.
 - `python serve.py library.json status` tests the link itself. Run it before telling the user that the page is live, above all after a restart of the computer. "NOT WORKING" means only this computer can open it.
 - `start` also restarts a server whose scripts have been updated or whose link stopped answering, on the same link, once the build has succeeded.
 - Never run `tailscale serve` by hand for a page: `start` repairs sharing. "NOT RESTARTED" means a program that the page did not start holds its link. Find whose it is and ask before ending it.
-- Models that did not change keep their address between builds, so the user's browser downloads only the changed ones.
+- Versions that did not change keep their address between builds, so the user's browser downloads only new ones.
 - `start --local` works without Tailscale, on this computer only. If the port is taken, the next free one is used.
 - In a sent HTML file, comments stay in that browser and "Copy all as text" lets the user paste them into the chat.
 

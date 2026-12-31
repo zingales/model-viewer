@@ -2,7 +2,7 @@
     python build_viewer.py library.json [output.html] [--only NAME,NAME] [--folder]
 --folder keeps each model in its own file beside the page, for sets too big to send as one file.
 Models are stored exactly. The build stops if a packed model differs from its source. See SKILL.md for the library format."""
-import argparse, base64, gzip, hashlib, inspect, json, os, shutil, struct, sys, tempfile, time, zlib
+import argparse, base64, hashlib, inspect, json, os, shutil, struct, sys, tempfile, time, zlib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import numpy as np
@@ -45,23 +45,24 @@ def picture(xyz, t):
     return b64(png(im))
 
 def skin(m, base, L, sums):
-    """textures for versions that have a "render" file: a table for the page and one blob. The triangles must be the version's own, exactly"""
-    table, blob = {}, b""
+    """textures for versions that have a "render" file: a table for the page and one blob per version. The triangles must be the version's own, exactly"""
+    table, blobs = {}, {}
     for i, v in enumerate(m["versions"]):
         if "render" not in v: continue
+        blob = b""
         f = (base / v["render"]).resolve()
         if not f.exists(): raise SystemExit(f"{m['name']}: file not found: {f}")
         z = np.load(f); get = lambda k, d: v.get(k, m.get(k, L.get(k, d))); o = np.argsort(z["part"], kind="stable")
         co = read_model.place(z["co"].astype("<f4").view("<u4"), get("up", "+Z"), get("front", "-Y"), get("scale", 1)); nr = read_model.place(z["nrm"].astype("<f4").view("<u4"), get("up", "+Z"), get("front", "-Y"))
         if total(co) != sums[i]: raise SystemExit(f"{m['name']}, {v['name']}: the render file's triangles are not those of {v['file']}")
-        a = np.concatenate([co.view("<f4"), nr.view("<f4"), z["uv"].astype("<f4")], 2)[o].astype("<f4"); g = gzip.compress(a.tobytes(), 6, mtime=0); t = dict(at=len(blob), size=len(g), parts=[]); blob += g
+        a = np.concatenate([co.view("<f4"), nr.view("<f4"), z["uv"].astype("<f4")], 2)[o].astype("<f4"); g = meshpack.squeeze(a.tobytes()); t = dict(at=len(blob), size=len(g), parts=[]); blob += g
         for k, (w, h) in enumerate(z["size"].tolist()):
             q = dict(n=int((z["part"] == k).sum()), w=w, h=h, maps={})
             for s in ("color", "nx", "ny", "rough", "metal", "glow"):
                 if f"{k}_{s}" in z: b = z[f"{k}_{s}"].tobytes(); q["maps"][s] = [len(blob), len(b)]; blob += b
             t["parts"].append(q)
-        table[i] = t
-    return table, blob
+        table[i], blobs[i] = t, blob
+    return table, blobs
 
 def model(L, m, base):
     V = m["versions"]
@@ -77,8 +78,8 @@ def model(L, m, base):
     if c.exists(): r = json.loads(c.read_text())
     else:
         meshes = [read_model.read(f, **o) for f, o in src]
-        sums = [total(x) for x in meshes]; info, blob, P, T, mask = meshpack.pack(meshes)
-        xyz = P.view(np.float32).astype(float); has = [(mask >> i) & 1 == 1 for i in range(len(V))]
+        sums = [total(x) for x in meshes]; info, parts, P, T, has = meshpack.pack(meshes)
+        xyz = P.view(np.float32).astype(float)
         box = [(x.view(np.float32).reshape(-1, 3).min(0).astype(float), x.view(np.float32).reshape(-1, 3).max(0).astype(float)) for x in meshes]
         home = lambda b: -np.array([(b[0][0] + b[1][0]) / 2, b[1][1] if line == "top" else b[0][1], (b[0][2] + b[1][2]) / 2])
         def lev(i):
@@ -91,10 +92,10 @@ def model(L, m, base):
             return z
         with ThreadPoolExecutor(1 if sum(map(len, meshes)) > 8e6 else 3) as ex: Z = list(ex.map(lev, range(len(V))))
         apart = [i for i in range(1, len(V)) if np.abs(sum(box[i]) - sum(box[0])).max() / 2 > .2 * (box[0][1] - box[0][0]).max()]
-        r = dict(info=info, sums=sums, data=b64(blob), levels=b64(gzip.compress(b"".join(x.tobytes() for x in Z), 6)), pic=picture(xyz, T[has[m["_now"]]]), apart=apart, box=[[list(q) for q in b] for b in box],
+        r = dict(info=info, sums=sums, count=[len(x) for x in meshes], parts=[b64(p + meshpack.squeeze(z.tobytes())) for p, z in zip(parts, Z)], pic=picture(xyz, T[has[m["_now"]]]), apart=apart, box=[[list(q) for q in b] for b in box],
                  size=[[round(float(q), 2) for q in b[1] - b[0]] for b in box])
         t = c.with_suffix(f".{time.time_ns()}"); t.write_text(json.dumps(r)); t.replace(c)
-    print(f"{m['name']}: {len(V)} version(s), {(len(r['data']) + len(r['levels'])) / 1e6:.1f} MB, newest is {' x '.join(str(r['size'][m['_now']][a]) for a in (1, 0, 2))} {L['unit']} (height x width x depth)", flush=True)
+    print(f"{m['name']}: {len(V)} version(s), {sum(map(len, r['parts'])) * .75 / 1e6:.1f} MB, newest is {' x '.join(str(r['size'][m['_now']][a]) for a in (1, 0, 2))} {L['unit']} (height x width x depth)", flush=True)
     if r["apart"] and align != "center": print(f'  NOTE: versions of {m["name"]} sit in different places. If that is not a real change, set "align": "center" on this model.')
     return dict(r, changes=changes, align=align)
 
@@ -127,8 +128,11 @@ def main():
     R = [done[m["name"]] for m in L["models"]]
     for m, r in zip(L["models"], R): r["table"], r["skin"] = skin(m, lib.parent, L, r["sums"])
     page = {k: L[k] for k in ("title", "unit", "line_up", "change_levels")}; page["built"] = time.strftime("%Y-%m-%d %H:%M"); page["models"] = []; page["build"] = str(time.time_ns()); page["server"] = arg.site
+    data = {}                                              # every piece once, named by its content, so an open page never mixes two builds and a browser keeps what did not change (so no build times in the data)
+    def piece(b): n = hashlib.sha256(b).hexdigest()[:24]; data[n] = b; return [n, len(b)]
     for m, r in zip(L["models"], R):
-        page["models"].append(dict(name=m["name"], size=len(r["data"]) + len(r["levels"]) + len(r["skin"]), skins=r["table"], spots=m.get("spots", L.get("spots")), pic=r["pic"], nv=r["info"]["nv"], nt=r["info"]["nt"], count=r["info"]["versions"], sums=r["sums"], changes=r["changes"], align=r["align"], now=m["_now"], box=r["box"],
+        parts = [piece(base64.b64decode(p)) for p in r["parts"]]; skins = {i: piece(b) for i, b in r["skin"].items()}
+        page["models"].append(dict(name=m["name"], pieces=parts, skinned=skins, parts=r["info"], skins=r["table"], spots=m.get("spots", L.get("spots")), pic=r["pic"], nv=sum(q["new"] for q in r["info"]), count=r["count"], sums=r["sums"], changes=r["changes"], align=r["align"], now=m["_now"], box=r["box"],
                                    versions=[dict({k: v[k] for k in ("name", "date", "note") if k in v}, **h) for v, h in zip(m["versions"], m["_h"])]))
     if arg.pins and not arg.site:
         import comments
@@ -139,17 +143,15 @@ def main():
         if arg.site: page["part"] = serve.PART
         d = out.with_name(out.stem + "_files"); d.mkdir(exist_ok=True); page["folder"] = d.name
         keep = set()
-        for m, r in zip(page["models"], R):                  # named by content, so an open page never mixes two builds and a browser keeps what did not change (so no build times in the data)
-            m["data"] = hashlib.sha256((r["data"] + r["levels"]).encode() + r["skin"]).hexdigest()[:24]; f = d / f"{m['data']}.{'bin' if arg.site else 'js'}"; keep.add(f.name)
-            a, b = base64.b64decode(r["data"]), base64.b64decode(r["levels"]); m["cut"] = len(a); m["cut2"] = len(a) + len(b)
-            # the server sends the plain data in parts; a page opened from disk can only load scripts, so there it is text
-            if not f.exists(): t = f.with_suffix(".tmp"); t.write_bytes(a + b + r["skin"] if arg.site else f'part("{m["data"]}","{r["data"]}","{r["levels"]}","{b64(r["skin"])}")'.encode()); t.replace(f)
+        for n, x in data.items():
+            f = d / f"{n}.{'bin' if arg.site else 'js'}"; keep.add(f.name)
+            # the server sends the plain data in steps of 1 MB; a page opened from disk can only load scripts, so there it is text
+            if not f.exists(): t = f.with_suffix(".tmp"); t.write_bytes(x if arg.site else f'part("{n}","{b64(x)}")'.encode()); t.replace(f)
             else: os.utime(f)
-            m["size"] = f.stat().st_size                       # the loading circle's total
         for f in [*d.glob("*.js"), *d.glob("*.bin")]:
             if len(f.stem) == 24 and f.name not in keep and (not arg.site or time.time() - f.stat().st_mtime > 86400): f.unlink()
     esc = lambda s: s.replace("&", "&amp;").replace("<", "&lt;")
-    blobs = "\n".join(f'<script type="text/plain" id="d{i}">{r["data"]}</script>\n<script type="text/plain" id="l{i}">{r["levels"]}</script>' + (f'\n<script type="text/plain" id="s{i}">{b64(r["skin"])}</script>' if r["skin"] else "") for i, r in enumerate(R) if not arg.folder)
+    blobs = "\n".join(f'<script type="text/plain" id="p{n}">{b64(x)}</script>' for n, x in data.items() if not arg.folder)
     h = (HERE / "viewer_template.html").read_text(encoding="utf-8").replace("__TITLE__", esc(L["title"])).replace("/*LIBRARY*/null", json.dumps(page).replace("<", "\\u003c")).replace("<!--DATA-->", blobs)
     t = out.with_suffix(".tmp"); t.write_text(h, encoding="utf-8"); t.replace(out)
     if arg.site: out.with_name("build.txt").write_text(page["build"])
