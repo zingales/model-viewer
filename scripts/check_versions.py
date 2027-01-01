@@ -18,7 +18,8 @@ def ball(f, bump=0., r=10., n=24):
 def main():
     t0 = time.time(); pics = Path(sys.argv[1]).resolve()
     with tempfile.TemporaryDirectory() as t:
-        t = Path(t); lib = t / "library.json"; [ball(t / f"b{i}.stl", i * .6) for i in range(12)]; ball(t / "cup.stl", 2, 6)
+        t = Path(t); lib = t / "library.json"; own = 10 + time.time_ns() % 10**6 / 1e8; [ball(t / f"b{i}.stl", i * .6, own) for i in range(12)]   # a size of its own for each run, or results saved by an earlier run would count as known
+        ball(t / "cup.stl", 2, 6)
         v = lambda n, i, **k: dict(name=n, date="2026-12-01", note="é", file=f"b{i}.stl", **k)
         first = json.dumps(dict(title="Check of versions", output="v.html", unit="mm", models=[dict(name="Ball", versions=[v("One", 0), v("Two", 1)]), dict(name="Cup", versions=[dict(name="Cup", file="cup.stl")])]), indent=2, ensure_ascii=False).replace("\n", "\r\n").encode(); lib.write_bytes(first)
         V = lambda *a: run(HERE / "versions.py", lib, *a); L = lambda: json.loads(lib.read_text(encoding="utf-8")); ball_ = lambda: L()["models"][0]["versions"]; get = lambda n: next(x for x in ball_() if x["name"] == n)
@@ -37,6 +38,17 @@ def main():
         r = add("From scratch", 7, "--from", "scratch"); ok("a version from scratch", get("From scratch")["from"] is None, r.stderr)
         r = add("After 4", 8, "--from", "Opt 4"); before = lib.read_bytes(); r = V("pick", "Ball", "Opt 5"); ok("but not once work went on from it", r.returncode and "After 4" in r.stderr and lib.read_bytes() == before, r.stdout + r.stderr)
         r = add("Turned", 9, "--from", "After 4", "--up", "+Y", "--front", "-Z"); ok("axes that start with a minus", get("Turned").get("front") == "-Z", r.stderr)
+        # limits for the thickness colors
+        def limits(i, whole, one, unit="mm"):
+            f = t / f"thin{i}"; f.mkdir(); d = dict(title="Thin", output="v.html", unit=unit, models=[dict(name=n, versions=[dict(name="One", file="../b0.stl")]) for n in ("Ball", "Cup")])
+            if whole is not None: d["thin_levels"] = whole
+            if one is not None: d["models"][1]["thin_levels"] = one
+            (f / "l.json").write_text(json.dumps(d)); r = run(HERE / "build_viewer.py", f / "l.json"); html = (f / "v.html").read_text(encoding="utf-8") if (f / "v.html").exists() else ""
+            return r, [json.loads(x) for x in re.findall(r'"thin": ?(null|false|\[[^\]]*\])', html)]
+        cases = [("standard limits in mm", (None, None), [[.4, .8, 1.3, 3], None, None]), ("limits for the library", ([1, 2, 3, 4], None), [[1, 2, 3, 4], None, None]), ("limits for one model", (None, [1, 2, 3, 4]), [[.4, .8, 1.3, 3], None, [1, 2, 3, 4]]), ("no limits in another unit", (None, None, "inch"), [None] * 3),
+                 ("thickness off for a library", (False, None), [False, None, None]), ("but on for one model", (False, [1, 2, 3, 4]), [False, None, [1, 2, 3, 4]]), ("true is refused", (True, None), None), ("limits out of order are refused", ([1, 3, 2, 4], None), None), ("three limits are refused", (None, [1, 2, 3]), None)]
+        with ThreadPoolExecutor(3) as ex: R = list(ex.map(lambda c: limits(c[0], *c[1][1]), enumerate(cases)))
+        for (name, _, want), (r, got) in zip(cases, R): ok(name, got == want and not r.returncode if want else r.returncode and "thin_levels needs 4 numbers" in r.stderr and "Traceback" not in r.stderr, [got, r.stderr[-300:]])
         # building: copies and changed files
         B = lambda: run(HERE / "build_viewer.py", lib); r = B(); n = len(safe.copies(lib)); ok("builds", not r.returncode, r.stdout + r.stderr); B(); ok("an unchanged library gets no second copy", len(safe.copies(lib)) == n and safe.copies(lib)[-1].read_bytes() == lib.read_bytes())
         lib.write_bytes(lib.read_bytes().replace("é".encode(), b"by hand")); B(); ok("a library edited by hand gets a copy", len(safe.copies(lib)) == n + 1 and b"by hand" in safe.copies(lib)[-1].read_bytes())

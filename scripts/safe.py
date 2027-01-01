@@ -1,11 +1,11 @@
 """Saving small files safely, for comments.py, versions.py and build_viewer.py: one writer at a time, dated copies of the library, and fingerprints of model files."""
-import hashlib, json, os, tempfile, time
+import hashlib, json, os, tempfile, time, threading
 from pathlib import Path
 CACHE = Path(tempfile.gettempdir()) / "model_viewer_cache"; COPIES = 100
 
 def swap(f, data):
     """put data in place of f in one step, so a reader never sees half a file"""
-    t = f.with_suffix(f".{os.getpid()}.tmp"); t.write_bytes(data)
+    t = f.with_suffix(f".{os.getpid()}-{threading.get_ident()}.tmp"); t.write_bytes(data)
     for i in range(50):
         try: t.replace(f); return
         except PermissionError:                    # Dropbox or a reader has it for a moment

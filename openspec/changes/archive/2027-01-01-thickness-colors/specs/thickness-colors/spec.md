@@ -21,6 +21,14 @@ The page SHALL color every shown version by the amount of solid material straigh
 - **WHEN** there is no far side to measure to
 - **THEN** that part is gray and the legend says "not measured"
 
+#### Scenario: Mesh that isn't closed
+- **WHEN** surfaces on a line through the model don't add up because the mesh has holes or loose sheets
+- **THEN** that part is gray, and the model's label says about how much of it has no sure thickness
+
+#### Scenario: Coarse model
+- **WHEN** one large triangle covers both a thin edge and a thicker middle
+- **THEN** each part of it has its own color, and the model itself is unchanged
+
 #### Scenario: Sharp edge
 - **WHEN** a part tapers to a sharp edge
 - **THEN** the color follows the taper, so a narrow thin edge can be told from a wide thin area
@@ -38,6 +46,10 @@ A library SHALL be able to set the limits between colors, for all its models or 
 #### Scenario: Own limits
 - **WHEN** a model sets limits of 0.4, 0.8, 1.3 and 3
 - **THEN** the legend and colors use those
+
+#### Scenario: Turned off
+- **WHEN** a library sets its limits to `false`
+- **THEN** the page has no "Thickness" button, unless one of its models has limits of its own
 
 ### Requirement: The page stays usable while measuring
 The page SHALL measure only when asked, show its progress, and let the user keep turning the model meanwhile.

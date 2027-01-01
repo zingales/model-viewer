@@ -41,7 +41,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor
 .why{position:absolute;top:calc(100% + 8px);left:50%;transform:translateX(-50%);width:max-content;max-width:240px;background:#1d2022d9;border-radius:5px;padding:5px 9px;font-size:13px}
 @media(prefers-reduced-motion:reduce){.ring.busy .arc{animation-duration:6s}}
 #foot{position:absolute;left:10px;bottom:8px;right:10px;pointer-events:none;color:var(--dim);font-size:13px;display:flex;flex-wrap:wrap;gap:4px 16px}
-#legend{color:var(--text)}#legend i{display:inline-block;width:12px;height:12px;border-radius:2px;margin:0 5px 0 10px;vertical-align:-1px}
+#gauge{position:absolute;pointer-events:none;background:#1d2022f2;border:1px solid var(--line);border-radius:5px;padding:3px 8px;font-size:15px;font-weight:600;white-space:nowrap}#legend{color:var(--text);background:#1d2022d9;border-radius:5px;padding:3px 8px;box-decoration-break:clone;-webkit-box-decoration-break:clone}#legend i{display:inline-block;width:12px;height:12px;border-radius:2px;margin:0 5px 0 10px;vertical-align:-1px}
 .pin{position:absolute;width:24px;height:24px;margin:-12px 0 0 -12px;border-radius:50%;border:2px solid var(--ink);background:var(--accent);color:var(--ink);padding:0;font-weight:700;font-size:13px;line-height:1}
 .pin.claude{background:#6aa9ff}.pin.old{opacity:.5}.pin.far{opacity:.35}.pin.on{outline:2px solid var(--text);outline-offset:1px}
 #notes{grid-area:notes;width:300px;background:var(--panel);border-left:1px solid var(--line);overflow:auto;padding:12px;display:flex;flex-direction:column;gap:10px}
@@ -64,13 +64,13 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor
  <div class="g" id="views"><i>View</i></div>
  <div class="g" id="spots"><i>Zoom to</i></div>
  <div class="g"><i>Compare</i><button id="side" aria-pressed="true">Side by side</button><button id="slide" aria-pressed="false">Slider</button></div>
- <div class="g"><button id="chg" aria-pressed="false">Show changes</button><button id="lay" aria-pressed="false">Lay flat</button></div>
+ <div class="g"><button id="chg" aria-pressed="false">Show changes</button><button id="thin" aria-pressed="false">Thickness</button><button id="lay" aria-pressed="false">Lay flat</button></div>
  <label class="r">Light <input id="light" type="range" min="0" max="360" value="135"></label>
  <label class="r">Cut from top <input id="cut" type="range" min="0" max="1000" value="0"></label>
  <button id="nb" aria-pressed="false">Comments</button><button id="newpin" hidden></button><button id="fresh" hidden>New version ready: reload</button>
 </div>
 <main id="stage"><canvas id="c" tabindex="0" aria-label="3D view. Arrow keys turn, Shift and arrow keys move, plus and minus zoom."></canvas><div id="tags"></div><div id="pins"></div>
-<div id="split" hidden role="separator" aria-label="Slider between the two versions"></div><div id="rings"></div><div id="msg"></div>
+<output id="gauge" hidden></output><div id="split" hidden role="separator" aria-label="Slider between the two versions"></div><div id="rings"></div><div id="msg"></div>
 <div id="foot"><span id="legend" hidden></span><span id="help"></span></div></main>
 <aside id="notes" aria-label="Comments" hidden></aside>
 <!--DATA-->
@@ -79,7 +79,7 @@ const L=/*LIBRARY*/null,$=i=>document.getElementById(i),MAX=6;
 const HEAT=[[.40,.62,.86],[.36,.78,.55],[.95,.78,.30],[.90,.36,.30]],A=L.change_levels,HTXT=[`${A[0]} to ${A[1]} ${L.unit}`,`${A[1]} to ${A[2]}`,`${A[2]} to ${A[3]}`,`over ${A[3]}`];
 const SPOTS=[{name:'Upper',from:0,to:.35},{name:'Middle',from:.33,to:.67},{name:'Lower',from:.65,to:1}];
 const VIEWS={Front:[0,0],Back:[180,0],Side:[90,0],Tilted:[35,20],Top:[0,89.9],Bottom:[0,-89.9]};
-const S={sel:[],open:-1,yaw:0,pitch:0,roll:0,t:[0,0,0],span:200,tool:'turn',mode:'side',split:.5,chg:false,light:135,cut:0};
+const S={sel:[],open:-1,yaw:0,pitch:0,roll:0,t:[0,0,0],span:200,tool:'turn',mode:'side',split:.5,chg:false,thin:false,light:135,cut:0};
 const cv=$('c'),gl=cv.getContext('webgl2',{antialias:true,powerPreference:'high-performance'});
 const say=t=>{$('msg').textContent=t};
 if(L.line_up!=='top')$('lay').textContent='Lay down';
@@ -193,7 +193,7 @@ const version=(m,v,d)=>once(loads,m+'.'+v,async()=>{const M=L.models[m],sk=M.ski
 const turnFor=fn=>{const job=line.then(()=>{rings();return sleep(15)}).then(fn);line=job.catch(()=>{});return job};
 const shape=(m,p,d)=>once(pieces,m+'.'+p,async()=>{const id=L.models[m].pieces[p][0],b=await fetchPiece(m,L.models[m].pieces[p],d);try{await turnFor(()=>unpack(m,p,b))}catch(e){if(e.damaged)again(m,p);throw e}delete held[id];stale.delete(id)});
 /* let go of a whole model */
-function forget(m){const s=store[m];if(s)gl.deleteBuffer(s.vb);for(const g of ready[m]||[])g?.free();delete store[m];delete ready[m];for(const b of[loads,pieces])for(const k in b)if(k.startsWith(m+'.'))delete b[k]}
+function forget(m){const s=store[m];if(s)gl.deleteBuffer(s.vb);for(const g of ready[m]||[])if(g){rest(g);g.free()}delete store[m];delete ready[m];for(const b of[loads,pieces])for(const k in b)if(k.startsWith(m+'.'))delete b[k]}
 /* one piece: its new points go to their place among all points of the model, its triangles are numbered over all of them */
 async function unpack(m,p,file){const M=L.models[m],q=M.parts[p],b=await bytes(file.subarray(0,q.cut)),n=q.new+q.old;let at=0;if(!store[m]){const vb=gl.createBuffer();gl.bindVertexArray(null);gl.bindBuffer(gl.ARRAY_BUFFER,vb);gl.bufferData(gl.ARRAY_BUFFER,12*M.nv,gl.STATIC_DRAW);room();store[m]={xyz:new Float32Array(3*M.nv),vb,tri:[],rest:[]}}
  const s=store[m],pl=n=>{const a=new Uint32Array(n);for(let i=0;i<n;i++)a[i]=b[at+i]|b[at+n+i]<<8|b[at+2*n+i]<<16|b[at+3*n+i]<<24;at+=4*n;return a},bits=new Uint32Array(s.xyz.buffer,12*q.at,3*q.new);
@@ -204,13 +204,13 @@ async function unpack(m,p,file){const M=L.models[m],q=M.parts[p],b=await bytes(f
 /* one version: its own triangles, and those it uses again from earlier pieces, sorted for "Show changes" only when it is first shown */
 async function assemble(m,v,skin){const M=L.models[m],q=M.parts[v],s=store[m],xyz=s.xyz;let at=0;const keep=[];for(const[j,size]of q.keep){keep.push([j,await bytes(s.rest[v].subarray(at,at+size))]);at+=size}const l=await bytes(s.rest[v].subarray(at)),n=M.count[v];
  const ends=M.align==='center'?null:[0,1,2].map(a=>[Math.min(...M.box.map(b=>b[0][a])),Math.max(...M.box.map(b=>b[1][a]))]),[lo,hi]=M.box[v],e=ends||[0,1,2].map(a=>[lo[a],hi[a]]),off=[-(e[0][0]+e[0][1])/2,L.line_up==='top'?-e[1][1]:-e[1][0],-(e[2][0]+e[2][1])/2];
- const g={n,xyz,lo,hi,off,skin:skin?new Skin(M.skins[v],skin):null,top:hi[1]+off[1],va:null,build(){if(g.va)return g;const cnt=[0,0,0,0,0];for(let i=0;i<n;i++)cnt[l[i]]++;
+ const g={n,xyz,vb:s.vb,lo,hi,off,skin:skin?new Skin(M.skins[v],skin):null,top:hi[1]+off[1],va:null,build(){if(g.va)return g;const cnt=[0,0,0,0,0];for(let i=0;i<n;i++)cnt[l[i]]++;
   const at=[0];for(let k=0;k<5;k++)at.push(at[k]+cnt[k]);const w=at.slice(),I=new Uint32Array(3*n);let j=0;const put=(x,t)=>{const o=3*w[l[j++]]++;I[o]=x[3*t];I[o+1]=x[3*t+1];I[o+2]=x[3*t+2]};
   for(const[p,b]of keep){const x=s.tri[p],c=x.length/3;for(let t=0;t<c;t++)if(b[t>>3]>>(t&7)&1)put(x,t)}const x=s.tri[v];for(let t=0;t<x.length/3;t++)put(x,t);
   if(j!==n)throw Error('Model data is incomplete');
   g.va=gl.createVertexArray();gl.bindVertexArray(g.va);gl.bindBuffer(gl.ARRAY_BUFFER,s.vb);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0);
   g.ib=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,g.ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,I,gl.STATIC_DRAW);room();gl.bindVertexArray(null);g.at=at;g.I=I;return g},
-  free(){if(g.va){gl.deleteVertexArray(g.va);gl.deleteBuffer(g.ib);g.va=g.I=null}}};(ready[m]??=[])[v]=g}
+  free(){g.thin?.free();if(g.va){gl.deleteVertexArray(g.va);gl.deleteBuffer(g.ib);g.va=g.I=null}}};(ready[m]??=[])[v]=g}
 const rad=Math.PI/180;
 function mul(a,b){const r=[];for(let i=0;i<3;i++)for(let j=0;j<3;j++)r.push(a[3*i]*b[j]+a[3*i+1]*b[3+j]+a[3*i+2]*b[6+j]);return r}
 function rot(){const f=x=>[Math.cos(x*rad),Math.sin(x*rad)],[a,b]=f(S.yaw),[c,d]=f(S.pitch),[e,g]=f(S.roll);
@@ -220,20 +220,20 @@ const big=()=>Math.max(1e-3,...S.sel.map(geo).filter(Boolean).map(g=>Math.hypot(
 function panes(){const w=cv.clientWidth,h=cv.clientHeight,n=S.sel.length;if(S.mode==='slide'&&n===2){const x=Math.round(w*S.split);return[{x:0,y:0,w,h,cx:0,cw:x},{x:0,y:0,w,h,cx:x,cw:w-x}]}
  return S.sel.map((_,i)=>S.roll?{x:0,w,cx:0,cw:w,y:Math.round(h*i/n),h:Math.round(h/n)}:{y:0,h,x:Math.round(w*i/n),w:Math.round(w/n),cx:Math.round(w*i/n),cw:Math.round(w/n)})}
 let want=0;function draw(){if(!want)want=requestAnimationFrame(()=>{want=0;paint()})}
-function paint(){if(!gl)return;const r=Math.min(devicePixelRatio||1,2),W=Math.round(cv.clientWidth*r),H=Math.round(cv.clientHeight*r);if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}
+function paint(){if(!gl)return;measure();const r=Math.min(devicePixelRatio||1,2),W=Math.round(cv.clientWidth*r),H=Math.round(cv.clientHeight*r);if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}
  gl.disable(gl.SCISSOR_TEST);gl.clearColor(.165,.18,.192,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.SCISSOR_TEST);
  const R=rot(),P=panes(),q=S.light*rad,l=[Math.cos(q)*.8,Math.sin(q)*.8,.6];
  const far=1/(3*big());for(const[g,u]of[[prog2,U2],[prog,U]]){gl.useProgram(g);gl.uniformMatrix3fv(u.R,true,R);gl.uniform3fv(u.T,S.t);gl.uniform1f(u.Z,far);gl.uniform3fv(u.Lt,l);gl.uniform1i(u.cutting,S.cut>0?1:0)}
- P.forEach((p,i)=>{const g=geo(S.sel[i]);if(!g||p.cw<1)return;const y=H-Math.round((p.y+p.h)*r),dressed=g.skin?.on,u=dressed?U2:U;gl.useProgram(dressed?prog2:prog);
+ P.forEach((p,i)=>{const g=geo(S.sel[i]);if(!g||p.cw<1)return;const y=H-Math.round((p.y+p.h)*r),dressed=g.skin?.on&&!S.thin,u=dressed?U2:U;gl.useProgram(dressed?prog2:prog);
   gl.viewport(Math.round(p.x*r),y,Math.round(p.w*r),Math.round(p.h*r));gl.scissor(Math.round(p.cx*r),y,Math.round(p.cw*r),Math.round(p.h*r));
   gl.uniform2f(u.K,2*p.h/(S.span*p.w),2/S.span);gl.uniform3fv(u.off,g.off);gl.uniform1f(u.cut,g.top-(g.hi[1]-g.lo[1])*S.cut/1000);gl.bindVertexArray(g.va);
-  const k=marks(S.sel[i]).slice(-24);gl.uniform1i(u.Mn,k.length);if(k.length){gl.uniform4fv(u.M,k.flatMap(({n})=>[...n.point,n.radius]));gl.uniform4fv(u.Mk,k.flatMap(({n,a})=>[...INK[isPin(n)?1:0][dressed?1:0],isPin(n)?-a:a]))}if(dressed){g.skin.paint();return}
+  const k=marks(S.sel[i]).slice(-24);gl.uniform1i(u.Mn,k.length);if(k.length){gl.uniform4fv(u.M,k.flatMap(({n})=>[...n.point,n.radius]));gl.uniform4fv(u.Mk,k.flatMap(({n,a})=>[...INK[isPin(n)?1:0][dressed?1:0],isPin(n)?-a:a]))}if(dressed){g.skin.paint();return}if(S.thin){const w=g.thin;gl.bindVertexArray(w?w.va:g.va);for(let k=0;k<(w?6:1);k++){const n=w?w.at[k+1]-w.at[k]:g.n;if(!n)continue;gl.uniform3fv(U.C,w?WALL[k]:[.70,.665,.61]);gl.drawElements(gl.TRIANGLES,3*n,gl.UNSIGNED_INT,w?12*w.at[k]:0)}if(w?.ap[6]){gl.bindVertexArray(w.vp);gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(-1,-1);for(let k=0;k<6;k++)if(w.ap[k+1]>w.ap[k]){gl.uniform3fv(U.C,WALL[k]);gl.drawArrays(gl.TRIANGLES,3*w.ap[k],3*(w.ap[k+1]-w.ap[k]))}gl.disable(gl.POLYGON_OFFSET_FILL)}return}
   for(let k=0;k<5;k++){const n=g.at[k+1]-g.at[k];if(!n)continue;const c=S.chg&&k?HEAT[k-1]:S.chg?[.50,.50,.49]:[.70,.665,.61];gl.uniform3fv(U.C,c);gl.drawElements(gl.TRIANGLES,3*n,gl.UNSIGNED_INT,12*g.at[k])}});
  gl.bindVertexArray(null);
  tags(P);pins(P);rings()}
 function tags(P){const slide=S.mode==='slide'&&S.sel.length===2;$('split').hidden=!slide;$('split').style.left=S.split*100+'%';
  $('tags').replaceChildren(...S.sel.map((s,i)=>{const d=document.createElement('div'),M=L.models[s.m],g=geo(s),p=P[i];d.className='tag';d.append(M.name+(M.versions.length>1?' '+M.versions[s.v].label:'')+': '+M.versions[s.v].name);
-  if(g){const m=document.createElement('small'),z=[1,0,2].map(a=>(g.hi[a]-g.lo[a]).toFixed(big()<20?2:1));m.textContent=`${z.join(' x ')} ${L.unit}, ${g.n.toLocaleString('en-US')} ${p.w<200?'tris':'triangles'}`+(S.chg?M.versions[s.v].p>=0?`. Changes since ${M.versions[M.versions[s.v].p].label}, “${M.versions[M.versions[s.v].p].name}”`:'. Not made from another version':'')+(g.skin?g.skin.on?g.skin.on>1?`. Textures at 1/${g.skin.on} detail`:'. Textures at full detail':'. Opening textures':'');d.append(m)}
+  if(g){const m=document.createElement('small'),z=[1,0,2].map(a=>(g.hi[a]-g.lo[a]).toFixed(big()<20?2:1));m.textContent=`${z.join(' x ')} ${L.unit}, ${g.n.toLocaleString('en-US')} ${p.w<200?'tris':'triangles'}`+(S.chg?M.versions[s.v].p>=0?`. Changes since ${M.versions[M.versions[s.v].p].label}, “${M.versions[M.versions[s.v].p].name}”`:'. Not made from another version':'')+(S.thin?g.thin?g.open>.01?`. About ${Math.round(100*g.open)}% has no sure thickness: the mesh is not closed there`:'':g.dull?`. Thickness: ${g.dull}`:`. Measuring thickness: ${Math.round(100*(g.job?.got||0)/g.n)}%`:g.skin?g.skin.on?g.skin.on>1?`. Textures at 1/${g.skin.on} detail`:'. Textures at full detail':'. Opening textures':'');d.append(m)}
   d.style.top=p.y+8+'px';if(slide&&i)d.style.right='8px';else d.style.left=p.x+8+'px';if(!slide)d.style.maxWidth=p.w-16+'px';return d}));
 }
 /* frame part of the models: from/to are fractions of the length, measured from the pommel */
@@ -255,11 +255,12 @@ cv.addEventListener('webglcontextlost',()=>{const t='The graphics card was reset
 const press=(e,v)=>e.setAttribute('aria-pressed',v);
 function btn(box,name,fn){const b=document.createElement('button');b.textContent=name;b.onclick=fn;box.append(b);return b}
 function controls(){list();const two=S.sel.length===2;$('slide').disabled=!two;$('slide').title=two?'':'Tick exactly two versions';if(!two)S.mode='side';
- press($('side'),S.mode==='side');press($('slide'),S.mode==='slide');const can=S.sel.some(s=>L.models[s.m].versions[s.v].p>=0&&L.models[s.m].changes);$('chg').disabled=!can;$('chg').title=can?'':'Tick a version that was made from another';if(!can)S.chg=false;press($('chg'),S.chg);press($('lay'),!!S.roll);
+ press($('side'),S.mode==='side');press($('slide'),S.mode==='slide');const can=S.sel.some(s=>L.models[s.m].versions[s.v].p>=0&&L.models[s.m].changes);$('chg').disabled=!can;$('chg').title=can?'':'Tick a version that was made from another';if(!can)S.chg=false;press($('chg'),S.chg);const lim=limits();if(!lim)S.thin=false;$('thin').hidden=L.thin===false&&!L.models.some(M=>M.thin);$('thin').disabled=!lim;$('thin').title=lim?'Color by how thick the solid is, straight through':(L.models[S.sel[0]?.m??S.open]?.thin??L.thin)===false?'Turned off for this model':'Set "thin_levels" in the library first';press($('thin'),S.thin);press($('lay'),!!S.roll);
  const g=$('spots');while(g.children.length>1)g.lastChild.remove();
  for(const s of[{name:'Whole',from:0,to:1},...(L.models[S.sel[0]?.m??S.open]?.spots||SPOTS)])press(btn(g,s.name,()=>{spot=[s.from,s.to];refit();controls()}),spot[0]===s.from&&spot[1]===s.to);
  for(const b of $('views').querySelectorAll('button')){const v=VIEWS[b.textContent];press(b,Math.abs(v[0]-S.yaw)<.1&&Math.abs(v[1]-S.pitch)<.1)}
- const e=$('legend');e.hidden=!S.chg;if(!e.childNodes.length){e.append('Surface moved');HEAT.forEach((c,i)=>{const k=document.createElement('i');k.style.background=`rgb(${c.map(x=>x*255|0)})`;e.append(k,HTXT[i])})}}
+ const e=$('legend'),key=S.chg?'chg':S.thin?'thin'+lim:'';e.hidden=!key;if(e.dataset.key!==key){e.dataset.key=key;e.replaceChildren(S.chg?'Surface moved':'Thickness');const add=(c,t)=>{const k=document.createElement('i');k.style.background=`rgb(${c.map(x=>x*255|0)})`;e.append(k,t)};
+  if(S.chg)HEAT.forEach((c,i)=>add(c,HTXT[i]));else if(S.thin){WALL.forEach((c,i)=>add(c,i>4?'not measured':i>3?`over ${lim[3]}`:i?`${lim[i-1]} to ${lim[i]}`:`under ${lim[0]} ${L.unit}`));e.append('. Thickness only: it can\'t tell whether a part will print or cast.')}}}
 function list(){const box=$('list'),f=document.activeElement?.dataset?.k;box.replaceChildren();L.models.forEach((M,m)=>{
  const b=document.createElement('button');b.className='model';b.dataset.k='m'+m;b.setAttribute('aria-expanded',S.open===m);const im=new Image();im.src='data:image/png;base64,'+M.pic;im.alt='';
  const t=document.createElement('span'),n=document.createElement('b'),c=document.createElement('span');n.textContent=M.name;c.textContent=M.versions.length===1?'1 version':M.versions.length+' versions';t.append(n,c);b.append(im,t);
@@ -286,7 +287,8 @@ function list(){const box=$('list'),f=document.activeElement?.dataset?.k;box.rep
  if(f)box.querySelector(`[data-k="${f}"]`)?.focus()}
 for(const n in VIEWS)btn($('views'),n,()=>{[S.yaw,S.pitch]=VIEWS[n];refit();controls()});
 $('side').onclick=()=>{S.mode='side';refit();controls()};$('slide').onclick=()=>{S.mode='slide';refit();controls()};
-$('chg').onclick=()=>{S.chg=!S.chg;controls();draw()};$('lay').onclick=()=>{S.roll=S.roll?0:90;refit();controls()};
+$('chg').onclick=()=>{S.chg=!S.chg;if(S.chg)S.thin=false;controls();draw()};$('lay').onclick=()=>{S.roll=S.roll?0:90;refit();controls()};
+$('thin').onclick=()=>{S.thin=!S.thin;if(S.thin){S.chg=false;for(const g of Object.values(ready).flat())if(g)g.dull=''}controls();draw()};
 $('light').oninput=e=>{S.light=+e.target.value;draw()};
 $('cut').oninput=e=>{const was=S.cut;S.cut=+e.target.value;if(!was&&S.cut&&S.pitch<15){S.yaw=25;S.pitch=40;refit();controls()}draw()};
 $('open').onclick=()=>$('lib').classList.toggle('on');$('stage').addEventListener('pointerdown',()=>$('lib').classList.remove('on'),true);
@@ -299,10 +301,11 @@ function turn(dx,dy){if(S.roll)[dx,dy]=[-dy,dx];S.yaw=((S.yaw+dx*.4+540)%360+360
 function zoom(f,pos){const p=paneAt(pos);if(!p)return;const n=Math.max(big()*.002,Math.min(big()*8,S.span*f)),k=1-S.span/n,dx=pos[0]-p.x-p.w/2,dy=pos[1]-p.y-p.h/2;S.span=n;pan(dx*k,dy*k)}
 cv.oncontextmenu=e=>e.preventDefault();
 cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,at(e));moving=e.shiftKey||e.button>0||S.tool==='move';if(S.tool==='note'){hold=null;if(pts.size>1)note=null;else if(!moving)startNote(at(e))}};
-cv.onpointermove=e=>{const a=pts.get(e.pointerId);if(!a)return;const b=at(e),o=[...pts].find(([i])=>i!==e.pointerId)?.[1];
+cv.onpointermove=e=>{const a=pts.get(e.pointerId);if(!a){if(e.pointerType!=='touch')point(at(e));return}point(null);const b=at(e),o=[...pts].find(([i])=>i!==e.pointerId)?.[1];
  if(o){const d=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1])||1,mid=[(b[0]+o[0])/2,(b[1]+o[1])/2];zoom(d(a,o)/d(b,o),mid);pan((b[0]-a[0])/2,(b[1]-a[1])/2)}
  else if(hold){note.radius=Math.max(hold.r,Math.hypot(b[0]-hold.at[0],b[1]-hold.at[1])*S.span/hold.h);draw();return}
  else if(moving)pan(b[0]-a[0],b[1]-a[1]);else if(S.tool!=='note')turn(b[0]-a[0],b[1]-a[1]);pts.set(e.pointerId,b);draw()};
+cv.onpointerleave=e=>{if(e.pointerType!=='touch')point(null)};let tap=null;cv.addEventListener('pointerdown',e=>{point(null);tap=pts.size>1?null:at(e)});cv.addEventListener('pointerup',e=>{const b=at(e);if(tap&&S.tool!=='note'&&Math.hypot(b[0]-tap[0],b[1]-tap[1])<6)point(b);tap=null});
 cv.onpointerup=cv.onpointercancel=e=>{const was=pts.delete(e.pointerId);if(S.tool==='note'&&hold){hold=null;if(e.type==='pointercancel')note=null;notes(true)}if(was)controls()};
 /* a trackpad's two-finger scroll and a mouse wheel look alike to a browser, so Macs start with scroll = move and there is a switch. Pinch always zooms: it arrives as ctrl+wheel, or as gesture events in Safari */
 let wheel=/Mac/.test(navigator.platform)?'move':'zoom';try{wheel=localStorage.getItem('viewer-scroll')||wheel}catch{}
@@ -332,6 +335,87 @@ function pick(pos){const P=panes(),i=P.findIndex(p=>pos[0]>=p.cx&&pos[0]<p.cx+p.
   const u=(ay*(cx-ax)-ax*(cy-ay))/D,v=(ax*(by-ay)-ay*(bx-ax))/D;if(u<0||v<0||u+v>1)continue;const o=1-u-v,pt=[0,1,2].map(j=>o*X[A+j]+u*X[B+j]+v*X[C+j]);if(pt[1]>lim)continue;
   const z=q*pt[0]+r*pt[1]+s*pt[2];if(z>best){best=z;const m=[0,1,2].map(j=>X[B+j]-X[A+j]),w=[0,1,2].map(j=>X[C+j]-X[A+j]),n=[m[1]*w[2]-m[2]*w[1],m[2]*w[0]-m[0]*w[2],m[0]*w[1]-m[1]*w[0]],y=Math.hypot(...n)||1;hit={point:pt,normal:n.map(j=>j/y),s:S.sel[i],h:p.h}}}
  return hit}
+/* how thick is the solid behind a surface point, straight against the surface's direction? Runs in the background, so it is one function that needs nothing from outside.
+ C = three corners of three numbers for each triangle. ray() counts surfaces: into a part adds one, out takes one away, and the far side is where the count is zero, so parts may overlap */
+function gauge(C){const n=C.length/9,LEAF=4,lo=[1/0,1/0,1/0],hi=[-1/0,-1/0,-1/0];for(let p=0;p<C.length;p+=3){for(let a=0;a<3;a++){const x=C[p+a];if(x<lo[a])lo[a]=x;if(x>hi[a])hi[a]=x}}
+ const size=Math.max(hi[0]-lo[0],hi[1]-lo[1],hi[2]-lo[2])||1,pad=size*2e-6;
+ /* boxes in boxes. Each box is split where the two halves are smallest for the number of triangles they hold, so big, small and overlapping triangles don't spoil each other's boxes. low = first triangle of a smallest box, or the first of the two boxes inside; many = triangles in a smallest box, or 0 */
+ const ord=new Uint32Array(n),mid=new Float32Array(3*n),box=new Float32Array(6*n);for(let t=0;t<n;t++){ord[t]=t;for(let a=0;a<3;a++){const p=C[9*t+a],q=C[9*t+3+a],r=C[9*t+6+a];const l=Math.min(p,q,r),h=Math.max(p,q,r);box[6*t+a]=l;box[6*t+3+a]=h;mid[3*t+a]=(l+h)/2}}
+ const most=Math.max(1,2*n),B=new Float32Array(6*most),low=new Uint32Array(most),many=new Uint8Array(most),BINS=16,bb=new Float64Array(6*BINS),bn=new Uint32Array(BINS),right=new Float64Array(BINS),acc=new Float64Array(6),half=(o,k)=>{const x=o[k+3]-o[k],y=o[k+4]-o[k+1],z=o[k+5]-o[k+2];return x<0?0:x*y+y*z+z*x},join=(o,p,q,k)=>{for(let a=0;a<3;a++){if(q[k+a]<o[p+a])o[p+a]=q[k+a];if(q[k+3+a]>o[p+3+a])o[p+3+a]=q[k+3+a]}},clear=(o,k)=>{o[k]=o[k+1]=o[k+2]=1/0;o[k+3]=o[k+4]=o[k+5]=-1/0};
+ let nodes=1;{const todo=[0,0,n];while(todo.length){const e=todo.pop(),s=todo.pop(),b=todo.pop();clear(acc,0);let x0=1/0,x1=-1/0,y0=1/0,y1=-1/0,z0=1/0,z1=-1/0;for(let i=s;i<e;i++){const t=ord[i],k=6*t,m=3*t;join(acc,0,box,k);const x=mid[m],y=mid[m+1],z=mid[m+2];if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;if(z<z0)z0=z;if(z>z1)z1=z}
+  for(let a=0;a<3;a++){B[6*b+a]=acc[a]-pad;B[6*b+3+a]=acc[a+3]+pad}if(e-s<=LEAF){low[b]=s;many[b]=e-s;continue}
+  const dx=x1-x0,dy=y1-y0,dz=z1-z0,ax=dx>=dy&&dx>=dz?0:dy>=dz?1:2,o=[x0,y0,z0][ax],w=[dx,dy,dz][ax];let cut=-1,f=0;
+  if(w>0){f=BINS*.99999/w;bn.fill(0);for(let k=0;k<BINS;k++)clear(bb,6*k);for(let i=s;i<e;i++){const t=ord[i],k=(mid[3*t+ax]-o)*f|0;bn[k]++;join(bb,6*k,box,6*t)}
+   clear(acc,0);let c=0;for(let k=BINS-1;k>0;k--){join(acc,0,bb,6*k);c+=bn[k];right[k]=half(acc,0)*c}clear(acc,0);c=0;let best=1/0;for(let k=0;k<BINS-1;k++){join(acc,0,bb,6*k);c+=bn[k];if(!c||c===e-s)continue;const q=half(acc,0)*c+right[k+1];if(q<best){best=q;cut=k}}}
+  let m=s;if(cut<0)m=s+e>>1;else{let r=e-1;while(m<=r){const t=ord[m];if(((mid[3*t+ax]-o)*f|0)<=cut)m++;else{ord[m]=ord[r];ord[r--]=t}}if(m<=s||m>=e)m=s+e>>1}
+  low[b]=nodes;nodes+=2;todo.push(low[b]+1,m,e,low[b],s,m)}}
+ /* corners side by side in that order, so that neighbours are also near in memory */const V=new Float32Array(9*n),place=new Uint32Array(n);for(let j=0;j<n;j++){const t=ord[j];place[t]=j;for(let k=0;k<9;k++)V[9*j+k]=C[9*t+k]}
+ let S=new Int32Array(128),D=new Float64Array(128);
+ /* distance from o along d to the far side, or -1 if there is none. skip = the triangle that o lies on */
+ function ray(ox,oy,oz,dx,dy,dz,skip){const ax=Math.abs(dx),ay=Math.abs(dy),az=Math.abs(dz),kz=ax>ay?(ax>az?0:2):ay>az?1:2;let kx=(kz+1)%3,ky=(kx+1)%3;const d=[dx,dy,dz],o=[ox,oy,oz];if(d[kz]<0){const s=kx;kx=ky;ky=s}
+  const sx=d[kx]/d[kz],sy=d[ky]/d[kz],sz=1/d[kz],okx=o[kx],oky=o[ky],okz=o[kz],ix=1/(dx||1e-30),iy=1/(dy||1e-30),iz=1/(dz||1e-30);let from=0,last=skip,depth=1;
+  for(let turn=0;turn<200;turn++){let best=1/0,hit=-1,out=0,sp=0;S[0]=0;D[0]=0;sp=1;
+   while(sp){sp--;if(D[sp]>=best)continue;let i=S[sp];if(sp>S.length-4){const s2=new Int32Array(2*S.length),d2=new Float64Array(2*S.length);s2.set(S);d2.set(D);S=s2;D=d2}
+    while(!many[i]){/* open the nearer box first */const l=low[i];let n0=1/0,n1=1/0;for(let c=0;c<2;c++){const q=6*(l+c);if(B[q]>B[q+3])continue;let a=(B[q]-ox)*ix,b=(B[q+3]-ox)*ix,t0=a<b?a:b,t1=a<b?b:a;a=(B[q+1]-oy)*iy;b=(B[q+4]-oy)*iy;if(a>b){const s=a;a=b;b=s}if(a>t0)t0=a;if(b<t1)t1=b;a=(B[q+2]-oz)*iz;b=(B[q+5]-oz)*iz;if(a>b){const s=a;a=b;b=s}if(a>t0)t0=a;if(b<t1)t1=b;if(t0<=t1&&t1>=from&&t0<best){if(c)n1=t0;else n0=t0}}
+     if(n0===1/0&&n1===1/0){i=-1;break}if(n0<=n1){if(n1<1/0){S[sp]=l+1;D[sp++]=n1}i=l}else{if(n0<1/0){S[sp]=l;D[sp++]=n0}i=l+1}}
+    if(i<0)continue;for(let t=low[i],e=t+many[i];t<e;t++){if(t===skip||t===last)continue;const A=9*t,G=A+3,E=A+6;
+     const az_=V[A+kz]-okz,bz_=V[G+kz]-okz,cz_=V[E+kz]-okz,px=V[A+kx]-okx-sx*az_,py=V[A+ky]-oky-sy*az_,qx=V[G+kx]-okx-sx*bz_,qy=V[G+ky]-oky-sy*bz_,rx=V[E+kx]-okx-sx*cz_,ry=V[E+ky]-oky-sy*cz_;
+     const u=rx*qy-ry*qx,v=px*ry-py*rx,w=qx*py-qy*px,su=u||ry-qy||qx-rx,sv=v||py-ry||rx-px,sw=w||qy-py||px-qx;/* exactly on an edge, one of its two triangles gets the hit, never both or none */if(!(su<0&&sv<0&&sw<0||su>0&&sv>0&&sw>0))continue;const det=u+v+w;if(det===0)continue;const z=(u*az_+v*bz_+w*cz_)*sz/det;if(z<from||z>=best||z<=0)continue;best=z;hit=t;out=det}}
+   if(hit<0)return-1;/* det>0: the ray meets the triangle's front, so it goes into a part */depth+=out>0?1:-1;if(depth<=0)return best;from=best;last=hit}
+  return-1}
+ /* surfaces on the whole line through o, both ways: as many into parts as out of them, or 0, if the mesh is closed there */
+ function line(ox,oy,oz,dx,dy,dz){const ax=Math.abs(dx),ay=Math.abs(dy),az=Math.abs(dz),kz=ax>ay?(ax>az?0:2):ay>az?1:2;let kx=(kz+1)%3,ky=(kx+1)%3;const d=[dx,dy,dz],o=[ox,oy,oz];if(d[kz]<0){const s=kx;kx=ky;ky=s}
+  const sx=d[kx]/d[kz],sy=d[ky]/d[kz],okx=o[kx],oky=o[ky],okz=o[kz],iv=d.map(x=>1/(x||1e-30)),todo=[0];let sum=0;
+  while(todo.length){const i=todo.pop(),q=6*i;let t0=-1/0,t1=1/0;for(let a=0;a<3;a++){const p=(B[q+a]-o[a])*iv[a],r=(B[q+3+a]-o[a])*iv[a];t0=Math.max(t0,Math.min(p,r));t1=Math.min(t1,Math.max(p,r))}if(t0>t1)continue;if(!many[i]){todo.push(low[i],low[i]+1);continue}
+   for(let t=low[i],e=t+many[i];t<e;t++){const A=9*t,G=A+3,E=A+6,az_=V[A+kz]-okz,bz_=V[G+kz]-okz,cz_=V[E+kz]-okz,px=V[A+kx]-okx-sx*az_,py=V[A+ky]-oky-sy*az_,qx=V[G+kx]-okx-sx*bz_,qy=V[G+ky]-oky-sy*bz_,rx=V[E+kx]-okx-sx*cz_,ry=V[E+ky]-oky-sy*cz_,u=rx*qy-ry*qx,v=px*ry-py*rx,w=qx*py-qy*px,su=u||ry-qy||qx-rx,sv=v||py-ry||rx-px,sw=w||qy-py||px-qx;if(su<0&&sv<0&&sw<0||su>0&&sv>0&&sw>0)sum+=Math.sign(u+v+w)}}return sum}
+ /* how much of the surface is on lines that don't add up, from a thousand spots. If that is more than a hundredth, every line is tested, and spots on bad ones count as not measured */
+ const face=t=>{const a=9*t,ux=V[a+3]-V[a],uy=V[a+4]-V[a+1],uz=V[a+5]-V[a+2],vx=V[a+6]-V[a],vy=V[a+7]-V[a+1],vz=V[a+8]-V[a+2];return[uy*vz-uz*vy,uz*vx-ux*vz,ux*vy-uy*vx]};let area=0,open=0;for(let t=0;t<n;t++)area+=Math.hypot(...face(t))/2;
+ {let sum=0,next=area/2000,tried=0;for(let t=0;t<n;t++){const f=face(t),l=Math.hypot(...f);sum+=l/2;for(let k=0;next<sum&&l;k++,next+=area/1000){const a=9*t,u=(.31+.618034*tried)%1,v=(.47+.754878*tried)%1,[x,y]=u+v>1?[1-u,1-v]:[u,v],p=[0,1,2].map(c=>V[a+c]+x*(V[a+3+c]-V[a+c])+y*(V[a+6+c]-V[a+c]));tried++;if(line(...p,f[0]/l,f[1]/l,f[2]/l))open++}}open=tried?open/tried:0}
+ const far=(x,y,z,u,v,w,skip)=>{const r=ray(x,y,z,u,v,w,skip);return r>=0&&open>.01&&line(x,y,z,u,v,w)?-1:r};
+ /* the thickness at the middle of a triangle (by its place in the sorted order; ord gives its number). A triangle bigger than near is also tried in pieces: in halves until they are
+  not longer than coarse, and on to a few times smaller where a limit runs through. If the pieces differ from the middle, more gets them as nine numbers and a thickness each. Only for coloring */
+ function tri(t,lim,more){const near=Math.max(lim[0],size/500),least=Math.max(near/4,size/600,Math.sqrt(area/80000)),coarse=Math.max(5*near,size/100),a=9*t,ux=V[a+3]-V[a],uy=V[a+4]-V[a+1],uz=V[a+5]-V[a+2],vx=V[a+6]-V[a],vy=V[a+7]-V[a+1],vz=V[a+8]-V[a+2];let x=uy*vz-uz*vy,y=uz*vx-ux*vz,z=ux*vy-uy*vx;const s=Math.hypot(x,y,z);if(!s)return-1;x/=-s;y/=-s;z/=-s;
+  const at=(px,py,pz)=>far(px,py,pz,x,y,z,t),band=q=>q<0?5:q<lim[0]?0:q<lim[1]?1:q<lim[2]?2:q<lim[3]?3:4,mid=at((V[a]+V[a+3]+V[a+6])/3,(V[a+1]+V[a+4]+V[a+7])/3,(V[a+2]+V[a+5]+V[a+8])/3);
+  if(!more||Math.max(ux*ux+uy*uy+uz*uz,vx*vx+vy*vy+vz*vz,(ux-vx)**2+(uy-vy)**2+(uz-vz)**2)<=near*near)return mid;
+  const todo=[Array.from(V.subarray(a,a+9))],from=more.length,home=band(mid);let other=false;
+  while(todo.length){const q=todo.pop(),e=[0,3,6].map(i=>{const j=(i+3)%9;return Math.hypot(q[i]-q[j],q[i+1]-q[j+1],q[i+2]-q[j+2])}),k=e[0]>=e[1]&&e[0]>=e[2]?0:e[1]>=e[2]?1:2,m=[0,1,2].map(c=>(q[c]+q[c+3]+q[c+6])/3);let cut=e[k]>coarse,w=-1;
+   if(!cut){w=at(m[0],m[1],m[2]);if(e[k]>least&&more.length<4e6)for(let i=0;i<9&&!cut;i+=3)cut=band(at(m[0]+(q[i]-m[0])*.9,m[1]+(q[i+1]-m[1])*.9,m[2]+(q[i+2]-m[2])*.9))!==band(w)}
+   if(!cut){if(band(w)!==home)other=true;for(const c of q)more.push(c);more.push(w);continue}
+   const i=3*k,j=(i+3)%9,h=[0,1,2].map(c=>(q[i+c]+q[j+c])/2),l=q.slice(),r=q.slice();for(let c=0;c<3;c++){l[j+c]=h[c];r[i+c]=h[c]}todo.push(l,r)}
+  if(!other)more.length=from;return mid}
+ return{ray,far,tri,n,ord,place,pad,open}}
+/* colors by thickness: thin is red and orange, thick is blue, and the last one is for places without a far side. One background worker or two measure a version when it is first shown with Thickness on */
+const WALL=[[.80,.10,.14],[.96,.50,.14],[.97,.87,.50],[.70,.71,.70],[.33,.52,.86],[.40,.40,.40]];
+/* a hair lower, so that the color fits the rounded number at the pointer: 1.297 reads 1.30 and counts as 1.3 */
+const edges=lim=>lim.map(x=>x-Math.min(.005,lim[0]/50));
+function limits(){return(L.models[S.sel[0]?.m??S.open]?.thin??L.thin)||null}
+function rest(g){if(!g)return;g.job?.ws.forEach(w=>w.terminate());g.job=null;g.ask?.terminate();g.ask=null;g.thin?.free()}
+function measure(){const lim=S.thin&&limits(),on=new Set(lim?S.sel.map(geo).filter(Boolean):[]);for(const g of Object.values(ready).flat())if(g&&!on.has(g)&&(g.job||g.ask||g.thin))rest(g);if(!lim){point(null);return}
+ for(const g of on)if(g.T&&g.thin?.key!==lim.join()){g.thin?.free();paintBy(g,lim,edges(lim))}
+ if([...on].some(g=>g.job))return;const g=[...on].find(g=>!g.dull&&(!g.T||!g.ask));if(g)start(g,edges(lim))}
+/* the version's triangles once more, sorted by color, and then the pieces of big triangles, which are drawn just in front of them */
+function paintBy(g,name,lim){const n=g.n,T=g.T,band=x=>x<0?5:x<lim[0]?0:x<lim[1]?1:x<lim[2]?2:x<lim[3]?3:4,sort=(n,of)=>{const k=new Uint8Array(n),at=[0,0,0,0,0,0,0];for(let t=0;t<n;t++)at[(k[t]=band(of(t)))+1]++;for(let i=0;i<6;i++)at[i+1]+=at[i];return[k,at]},[k,at]=sort(n,t=>T[t]);
+ const w=at.slice(),I=new Uint32Array(3*n);for(let t=0;t<n;t++){const o=3*w[k[t]]++;I[o]=g.I[3*t];I[o+1]=g.I[3*t+1];I[o+2]=g.I[3*t+2]}
+ const va=gl.createVertexArray(),ib=gl.createBuffer();gl.bindVertexArray(va);gl.bindBuffer(gl.ARRAY_BUFFER,g.vb);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,I,gl.STATIC_DRAW);gl.bindVertexArray(null);
+ const M=g.more.length===1?g.more[0]:Float32Array.from(g.more.flatMap(m=>[...m])),[kp,ap]=sort(M.length/10,t=>M[10*t+9]),to=ap.slice(),X=new Float32Array(M.length/10*9);for(let t=0;t<kp.length;t++)X.set(M.subarray(10*t,10*t+9),9*to[kp[t]]++);
+ const vp=gl.createVertexArray(),bp=gl.createBuffer();gl.bindVertexArray(vp);gl.bindBuffer(gl.ARRAY_BUFFER,bp);gl.bufferData(gl.ARRAY_BUFFER,X,gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0);gl.bindVertexArray(null);
+ g.thin={at,va,ap,vp,key:name.join(),free(){gl.deleteVertexArray(va);gl.deleteBuffer(ib);gl.deleteVertexArray(vp);gl.deleteBuffer(bp);g.thin=null}}}
+/* what a worker does: prepare, measure its share, then answer questions about single points */
+function shift(){let g;onmessage=({data:d})=>{try{if(d.C){g=gauge(d.C);d.C=null;if(d.known){postMessage({done:1});return}/* in turns of 64, so that the workers get equal shares of easy and hard ones */const mine=i=>(i>>6)%d.of===d.part;let c=0;for(let i=0;i<g.n;i++)if(mine(i))c++;const r=new Float32Array(c),to=new Uint32Array(c),more=[];let said=0,when=Date.now();c=0;
+  for(let i=0;i<g.n;i++){if(!mine(i)){i+=63;continue}to[c]=g.ord[i];r[c++]=g.tri(i,d.lim,more);if(!(c&15)&&Date.now()-when>150){postMessage({got:c-said});said=c;when=Date.now()}}postMessage({done:1,got:c-said,open:g.open,ids:to,r,more:new Float32Array(more)})}
+ else{const e=2*g.pad,[x,y,z]=d.p,[u,v,w]=d.d,t=g.far(x+u*e,y+v*e,z+w*e,u,v,w,-1);postMessage({said:t<0?t:t+e,id:d.id})}}catch(e){postMessage({err:String(e.message||e)})}}}
+let source='';
+function start(g,lim){const fail=t=>{rest(g);g.dull='this device could not measure it ('+t+')';report('thickness: '+t);draw()};
+ try{source||=URL.createObjectURL(new Blob([gauge+';('+shift+')()'],{type:'text/javascript'}));const of=!g.T&&g.n>2e3&&(navigator.hardwareConcurrency||1)>=4&&!SMALL?2:1,job=g.job={ws:[],got:0,left:of},T=g.T||new Float32Array(g.n);if(!g.T)g.more=[];
+  let C=new Float32Array(9*g.n);for(let i=0;i<g.I.length;i++){const p=3*g.I[i];C[3*i]=g.xyz[p];C[3*i+1]=g.xyz[p+1];C[3*i+2]=g.xyz[p+2]}
+  for(let part=0;part<of;part++){const w=new Worker(source),c=part<of-1?C.slice():C;job.ws.push(w);w.onerror=e=>{e.preventDefault?.();if(g.job===job||g.ask===w)fail(e.message||'the worker stopped')};
+   w.onmessage=({data:d})=>{if(d.err)return fail(d.err);if('said'in d){if(d.id===asked)told(d.said);return}if(g.job!==job)return;job.got+=d.got||0;if(d.r)g.open=d.open;if(d.more?.length)g.more.push(d.more);if(d.r)for(let j=0;j<d.ids.length;j++)T[d.ids[j]]=d.r[j];
+    if(d.done){if(--job.left)w.terminate();else{g.T=T;g.ask=w;g.job=null}}draw()};w.postMessage({C:c,part,of,lim,known:!!g.T},[c.buffer])}}
+ catch(e){fail(e.message)}}
+/* the number at the pointer. The browser's own search finds the spot, the worker measures from there */
+let asked=0,spotted=0,tip=null;
+function point(pos){clearTimeout(spotted);asked++;tip=null;if($('gauge').hidden===false)$('gauge').hidden=true;if(!pos||!S.thin||!gl)return;spotted=setTimeout(()=>{const h=pick(pos),g=h&&geo(h.s);if(!g?.ask||g.job)return;tip=pos;g.ask.postMessage({p:h.point,d:h.normal.map(x=>-x),id:asked})},60)}
+function told(t){const e=$('gauge');if(!tip)return;e.textContent=t<0?'Not measured':`${t.toFixed(t<10?2:1)} ${L.unit}`;e.hidden=false;e.style.left=Math.min(tip[0]+14,cv.clientWidth-e.offsetWidth-4)+'px';e.style.top=Math.max(4,tip[1]-34)+'px'}
 function startNote(pos){const h=pick(pos);if(!h)return;const M=L.models[h.s.m],r=S.span*.02;note={model:M.name,version:M.versions[h.s.v].name,point:h.point,normal:h.normal,radius:r,text:note?.text||'',status:'new'};hold={at:pos,h:h.h,r};draw()}
 function pins(P){const R=rot(),out=[];S.sel.forEach((s,i)=>{const g=geo(s),p=P[i];if(!g)return;for(const{n,a}of marks(s)){if(n===note)continue;const q=n.point.map((c,a)=>c+g.off[a]-S.t[a]),v=[0,1,2].map(j=>R[3*j]*q[0]+R[3*j+1]*q[1]+R[3*j+2]*q[2]),x=p.x+p.w/2+v[0]*p.h/S.span,y=p.y+p.h/2-v[1]*p.h/S.span;
   if(x<p.cx||x>p.cx+p.cw||y<p.y||y>p.y+p.h)continue;const b=document.createElement('button');b.className='pin'+(isPin(n)?' claude':'')+(a<1?' old':'')+(n.id===focus?' on':'')+(R[6]*n.normal[0]+R[7]*n.normal[1]+R[8]*n.normal[2]<0?' far':'');b.textContent=n.id;b.title=n.text;const o=Math.max(0,n.radius*p.h/S.span*.72);b.style.left=Math.min(x+o,p.cx+p.cw-13)+'px';b.style.top=Math.max(y-o,p.y+13)+'px';b.onclick=()=>{focus=n.id;edit=null;if(isPin(n))see(n);notes(true);reveal();draw()};out.push(b)}});$('pins').replaceChildren(...out)}
@@ -383,8 +467,8 @@ for(const b of $('tools').querySelectorAll('button'))b.onclick=()=>{S.tool=b.dat
 let place=null,next=null;const PLACE='place:'+L.title;function mine(){return L.models.map(M=>[M.name,M.versions.map(V=>V.name)])}
 function offer(now){const had=new Map(mine()),A=now.map(([m,vs])=>[m,vs.filter(v=>!had.get(m)?.includes(v))]).filter(a=>a[1].length),here=L.models[S.sel[0]?.m??S.open]?.name,a=A.find(a=>a[0]===here)||A[0],b=$('fresh'),more=A.filter(x=>x!==a).map(x=>x[0]);next=a?a[0]:null;
  const t=a?`Show ${a[1].length>1?a[1].length+' new versions':'new version'} of ${a[0]}${a[1].length>1?'':': '+a[1][0]}${more.length?` (also new: ${more.join(', ')})`:''}`:'Page updated: reload';if(b.textContent!==t)b.textContent=b.title=t;b.hidden=false}
-function leave(){const name=s=>[L.models[s.m].name,L.models[s.m].versions[s.v].name],by=S.sel.find(geo),g=by&&geo(by),{yaw,pitch,roll,span,mode,cut,chg,light,split}=S;
- try{sessionStorage.setItem(PLACE,JSON.stringify({next,had:mine(),sel:S.sel.map(name),open:L.models[S.open]?.name,by:by&&name(by),t:g?S.t.map((x,a)=>x-g.off[a]):null,whole:fitted===camera(),spot,cam:{yaw,pitch,roll,span,mode,cut,chg,light,split},tool:S.tool,allNotes,panel:!$('notes').hidden,tab,focus,note,edit}))}
+function leave(){const name=s=>[L.models[s.m].name,L.models[s.m].versions[s.v].name],by=S.sel.find(geo),g=by&&geo(by),{yaw,pitch,roll,span,mode,cut,chg,thin,light,split}=S;
+ try{sessionStorage.setItem(PLACE,JSON.stringify({next,had:mine(),sel:S.sel.map(name),open:L.models[S.open]?.name,by:by&&name(by),t:g?S.t.map((x,a)=>x-g.off[a]):null,whole:fitted===camera(),spot,cam:{yaw,pitch,roll,span,mode,cut,chg,thin,light,split},tool:S.tool,allNotes,panel:!$('notes').hidden,tab,focus,note,edit}))}
  catch{if((note?.text.trim()||edit?.text.trim())&&!confirm('This browser can\'t keep your unsaved text through the reload. Reload anyway and lose it?'))return}
  location.reload()}
 function putBack(){const s=S.sel.find(s=>L.models[s.m].name===place.by[0]&&L.models[s.m].versions[s.v].name===place.by[1])||S.sel.find(s=>L.models[s.m].name===place.by[0]),g=s&&geo(s);if(!g)return;Object.assign(S,{yaw:place.cam.yaw,pitch:place.cam.pitch,span:place.cam.span,t:place.t.map((x,a)=>x+g.off[a])});place.sig=camera()}

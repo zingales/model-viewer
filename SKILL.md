@@ -49,6 +49,7 @@ The list shows a tree: the main line runs straight down, and options hang off th
 - Labels are worked out: 1, 2, 3 on the main line; options from step 2 are 2A, 2B, 2C; options made from 2B are 2B1, 2B2; work that went on from an unused 2A is 2A-1. Use these labels when talking to the user. They can shift when history is added earlier, so use names in files and `from`.
 - `from` must be the version it was truly built from. If unsure, count shared triangles between files instead of guessing.
 - "Show changes" compares a version with the one it was made from.
+- "Thickness" colors a model by how much solid is straight behind its surface, and shows the number at the pointer. See "Thickness colors".
 - **"STOPPED: the file of a version changed"**: someone wrote over an old version's file. The live page keeps the last good build. Usually the old file should come back and the new shape become a version of its own. Only if the new content is right for that version: `versions.py library.json accept "King" "Thicker arms"`. Versions without a fingerprint are not checked, and neither is a `render` file.
 - `library_backups` beside the library holds its newest 100 dated copies, one for each change, also by hand. To go back, copy one over `library.json`.
 
@@ -132,6 +133,7 @@ File paths are relative to `library.json`. `up`, `front`, `scale`, `align` can b
 | `line_up` | `bottom` | `bottom` stands models on one floor; `top` hangs them from one line (swords) |
 | `align` | `as-is` | `center` moves each version to the middle. Use it when versions sit in different places; the build prints a note |
 | `change_levels` | 0.01, 0.03, 0.1, 0.25 | Steps for "Show changes", in `unit`. Moves under the first are not colored |
+| `thin_levels` | 0.4, 0.8, 1.3, 3 in mm | Limits between the "Thickness" colors, in `unit`. Also for one model. `false` turns thickness off and hides the button, for models it says little about, such as figures made of unmerged sheets. In another unit the button only works once these are set |
 | `changes` | true | `false` skips measuring changes, for unrelated versions or a faster build |
 | `spots` | Upper, Middle, Lower | "Zoom to" buttons: `{"name": "Grip", "from": 0.03, "to": 0.18}`, fractions from the top |
 | `reference` | false | On a version: something to compare with, such as a finished render, not a step in the work. Listed first as "Ref", with a button to show it beside the current version |
@@ -139,6 +141,16 @@ File paths are relative to `library.json`. `up`, `front`, `scale`, `align` can b
 | `objects` | all visible | On a version: object names to take from a `.blend` |
 
 STL and OBJ are read directly. Other formats go through Blender, with modifiers applied. `.dae` needs Blender 4 (`BLENDER_4`). STEP and 3MF: export to STL first. Colors and textures are shown only through `render`; animation is not shown.
+
+### Thickness colors
+
+The "Thickness" button measures in the viewer's own browser, in the background: about 2 seconds for 1 million triangles and 6 for 3 million on a computer, but 2 minutes for a 6-million one full of overlapping sheets. A phone may be slower or say it can't. Nothing is added to the file.
+
+- **Straight through:** it measures from the surface, at a right angle, to the far outside. Near a slanted edge that is longer than the thinnest way through. Parts that overlap count as one.
+- **Only thickness:** red is not "will fail" and blue is not "will print". It says nothing about gaps, narrow grooves, length, or supports. Set `thin_levels` to what the user's process needs, and ask if you don't know it.
+- A part exactly at a limit can look speckled, because tiny differences fall on both sides. Read the number at the pointer, or move the limit a little.
+- Dark gray = not measured: the mesh is not closed there, so there is no sure answer. The model's label says how much of it that is.
+- **Unmerged sheets** (figures thickened without merging) can show red flecks on solid-looking places: thin layers with hairline gaps behind them. They are really in the model, but a printer may fuse them. Compare with a slicer before acting on them.
 
 ### Textured versions (`render`)
 

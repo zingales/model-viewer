@@ -119,6 +119,9 @@ def main():
     L = json.loads(lib.read_text(encoding="utf-8-sig"))
     for k, d in dict(title="Models", output="viewer.html", unit="mm", line_up="bottom", change_levels=[0.01, 0.03, 0.1, 0.25]).items(): L.setdefault(k, d)
     if len(L["change_levels"]) != 4 or L["line_up"] not in ("top", "bottom"): raise SystemExit("change_levels needs 4 numbers; line_up is top or bottom")
+    if L["unit"] == "mm": L.setdefault("thin_levels", [0.4, 0.8, 1.3, 3])
+    for x in (L, *L["models"]):
+        if (q := x.get("thin_levels")) not in (None, False) and (not isinstance(q, list) or len(q) != 4 or q != sorted(set(q)) or q[0] <= 0): raise SystemExit("thin_levels needs 4 numbers, each bigger than the one before it, or false to turn thickness off")
     out = Path(arg.output).resolve() if arg.output else lib.parent / L["output"]
     if arg.site: import serve; out = serve.site(lib) / "index.html"; arg.folder = True
     if arg.only:
@@ -147,12 +150,12 @@ def main():
         if m["name"] in big: go(m)
     R = [done[m["name"]] for m in L["models"]]
     for m, r in zip(L["models"], R): r["table"], r["skin"] = skin(m, lib.parent, L, r["sums"])
-    page = {k: L[k] for k in ("title", "unit", "line_up", "change_levels")}; page["built"] = time.strftime("%Y-%m-%d %H:%M"); page["models"] = []; page["build"] = str(time.time_ns()); page["server"] = arg.site
+    page = {k: L[k] for k in ("title", "unit", "line_up", "change_levels")}; page["thin"] = L.get("thin_levels"); page["built"] = time.strftime("%Y-%m-%d %H:%M"); page["models"] = []; page["build"] = str(time.time_ns()); page["server"] = arg.site
     data = {}                                              # every piece once, named by its content, so an open page never mixes two builds and a browser keeps what did not change (so no build times in the data)
     def piece(b): n = hashlib.sha256(b).hexdigest()[:24]; data[n] = b; return [n, len(b)]
     for m, r in zip(L["models"], R):
         parts = [piece(p) for p in r["parts"]]; skins = {i: piece(b) for i, b in r["skin"].items()}
-        page["models"].append(dict(name=m["name"], pieces=parts, skinned=skins, parts=r["info"], skins=r["table"], spots=m.get("spots", L.get("spots")), pic=r["pic"], nv=sum(q["new"] for q in r["info"]), count=r["count"], sums=r["sums"], changes=r["changes"], align=r["align"], now=m["_now"], box=r["box"],
+        page["models"].append(dict(name=m["name"], pieces=parts, skinned=skins, parts=r["info"], skins=r["table"], spots=m.get("spots", L.get("spots")), pic=r["pic"], nv=sum(q["new"] for q in r["info"]), count=r["count"], sums=r["sums"], changes=r["changes"], align=r["align"], now=m["_now"], box=r["box"], thin=m.get("thin_levels"),
                                    versions=[dict({k: v[k] for k in ("name", "date", "note", "picked_on", "why") if k in v}, **h) for v, h in zip(m["versions"], m["_h"])]))
     if arg.pins and not arg.site:
         import comments
