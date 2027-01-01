@@ -1,6 +1,6 @@
 """python check_versions.py PICTURE_FOLDER
 Tests versions.py, the copies of the library, and noticing changed files, on small made-up models in a temporary folder. Then checks the live page with them. Needs Node and Chrome or Edge."""
-import json, os, shutil, subprocess, sys, tempfile, time, urllib.request
+import json, os, re, shutil, subprocess, sys, tempfile, time, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import numpy as np
@@ -43,6 +43,18 @@ def main():
         for i in range(105): (t / "library_backups" / f"library-20200101-000000-{i:06}.json").write_text("{}")
         lib.write_bytes(lib.read_bytes() + b"\r\n"); B(); ok("only the newest 100 copies stay", len(c := safe.copies(lib)) == 100 and c[-1].read_bytes() == lib.read_bytes(), len(c))
         os.utime(t / "b1.stl", (1e9, 1e9)); ok("a new file time alone does not stop a build", not B().returncode)
+        # only what is new is worked out again, and the data is the same as from a build with no saved results
+        said = lambda r: re.search(r"Ball: \d+ version\(s\), (\w+) new", r.stdout)[1] if "Ball:" in r.stdout else r.stdout + r.stderr
+        def at(folder, scripts=HERE, cache=None):
+            """build into a folder of its own; returns what was new, and the data files"""
+            r = subprocess.run([sys.executable, "-B", str(scripts / "build_viewer.py"), str(lib), str(t / folder / "v.html"), "--folder"], capture_output=True, text=True, encoding="utf-8", errors="replace", env=dict(os.environ, **({k: str(cache) for k in ("TEMP", "TMP", "TMPDIR")} if cache else {})))
+            return said(r), {f.name: f.read_bytes() for f in (t / folder / "v_files").glob("*.js")}
+        for x in ("p0", "p1", "p2", "p3", "p4", "p5", "empty"): (t / x).mkdir()
+        add("Quick", 10, "--from", "Turned"); one = at("p0"); ok("only an added version is worked out", one[0] == "1", one[0]); new = at("p1", cache=t / "empty"); ok("the data is the same as with no saved results", new[0] == str(len(ball_())) and new[1] == one[1], new[0])
+        other = t / "scripts"; shutil.copytree(HERE, other, ignore=shutil.ignore_patterns("__pycache__")); [f.write_bytes(f.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")) for f in other.glob("*.py")]; x = at("p2", other); ok("other line endings in the scripts change nothing", x[0] == "none", x[0])
+        keep = lib.read_bytes(); (t / "moved").mkdir(); [shutil.copyfile(f, t / "moved" / f.name) for f in t.glob("*.stl")]; lib.write_bytes(keep.replace(b'"file": "', b'"file": "moved/')); x = at("p3"); ok("moved files change nothing", x[0] == "none" and x[1] == one[1], x[0]); lib.write_bytes(keep)
+        d = L(); d["models"][0]["versions"][-2]["file"] = "b0.stl"; d["models"][0]["versions"][-2].pop("fingerprint", None); lib.write_text(json.dumps(d), encoding="utf-8"); x = at("p4"); ok("after a changed version, that one and the later ones are worked out", x[0] == "2", x[0]); lib.write_bytes(keep)
+        c = t / "empty" / "model_viewer_cache"; f = next(f for f in c.glob("v_*.json") if json.loads(f.read_text())["count"] > 2000); d = json.loads(f.read_text()); f.write_text(json.dumps(dict(d, sum="1:2:3"))); [x.unlink() for x in c.glob("pic_*")]; r = at("p5", cache=t / "empty")[0]; ok("a damaged saved result is noticed and named", f.name in r, r)
         r = run(HERE / "serve.py", lib, "start", "--local", "--port", 8495); d = serve.site(lib); j = serve.running(d); ok("live page runs", bool(j), r.stdout[-400:] + r.stderr[-400:])
         if not j: return
         try:

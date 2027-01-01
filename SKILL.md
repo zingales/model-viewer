@@ -19,7 +19,7 @@ A `library.json` in the project lists models, their versions (oldest first), wha
 1. **Library.** Add each new version with the command, not by hand:
    `python versions.py library.json add "King" v2.stl --name "Thicker arms" --note "Arms are now 1.2 mm thick." --from "Original"`
    It checks the entry, saves it last in its model, keeps a copy from before, and builds the live page again if one is running. For several options, put `--wait` on all but the last. If there is no library: `python new_library.py FOLDER library.json "Title"` (subfolder = model, files inside = versions), or write it by hand when versions sit in parallel folders, such as `before/king.stl` and `after/king.stl`. Fix names, order and notes. Read `library.json` again before any change by hand, because another session may have changed it. Replacing, removing or moving an earlier version means the user's browser may download the later ones again.
-2. **Build:** `python build_viewer.py library.json`. Needs numpy. Unchanged models come from a cache.
+2. **Build:** `python build_viewer.py library.json`. Needs numpy. Each version is worked out once: a version added last takes seconds, also on a big model. Changing, removing or moving an earlier version works it and the later ones out again.
 3. **Check:** `node check_viewer.mjs viewer.html PICTURE_FOLDER`. Needs Node 22+ and Chrome or Edge. Compares every version with its source, tries the controls, saves pictures. Look at `1_start`: is it upright and facing front? If not, set `up` and `front`.
 4. **Send** the HTML file.
 

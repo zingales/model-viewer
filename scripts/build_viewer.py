@@ -71,31 +71,43 @@ def model(L, m, base):
     src = [((base / v["file"]).resolve(), dict(up=get(v, "up", "+Z"), front=get(v, "front", "-Y"), scale=get(v, "scale", 1), objects=v.get("objects"))) for v in V]
     for f, _ in src:
         if not f.exists(): raise SystemExit(f"{m['name']}: file not found: {f}")
-    changes = bool(read_model.find_blender()) and get(m, "changes", True); align = get(m, "align", "as-is"); line = L["line_up"]
-    code = b"".join((HERE / f).read_bytes() for f in ("meshpack.py", "how_far.py", "read_model.py", "convert.py")) + "".join(map(inspect.getsource, (total, far, png, picture, model))).encode()   # not the page code, so page changes keep the cache
-    key = hashlib.sha256(code + repr([(str(f), o, f.stat().st_size, f.stat().st_mtime_ns) for f, o in src] + [changes, align, line, L["change_levels"], [h["p"] for h in m["_h"]]]).encode()).hexdigest()[:24]
-    c = CACHE / f"{key}.json"
-    if c.exists(): r = json.loads(c.read_text())
-    else:
-        meshes = [read_model.read(f, **o) for f, o in src]
-        sums = [total(x) for x in meshes]; info, parts, P, T, has = meshpack.pack(meshes)
-        xyz = P.view(np.float32).astype(float)
-        box = [(x.view(np.float32).reshape(-1, 3).min(0).astype(float), x.view(np.float32).reshape(-1, 3).max(0).astype(float)) for x in meshes]
+    changes = bool(read_model.find_blender()) and get(m, "changes", True); align = get(m, "align", "as-is"); line = L["line_up"]; now = m["_now"]
+    # Saved results, one file per version. A version's own data depends only on it and the versions before it, so its name does too:
+    # what the files hold (not where they are), the settings, and these scripts (however Git ends their lines; not the page's code)
+    code = b"".join((HERE / f).read_bytes().replace(b"\r\n", b"\n") for f in ("meshpack.py", "how_far.py", "read_model.py", "convert.py")) + "".join(map(inspect.getsource, (total, far, png, picture, model))).encode()
+    prints = safe.fingerprints(f for f, _ in src); key = hashlib.sha256(code + repr([changes, align, line, L["change_levels"]]).encode()).hexdigest(); names = []
+    for (f, o), h in zip(src, m["_h"]): key = hashlib.sha256((key + repr([prints[f], o, h["p"]])).encode()).hexdigest(); names.append(key[:24])
+    def saved(n):
+        try: f = CACHE / f"{n}.json"; d = json.loads(f.read_text()); os.utime(f); return d
+        except (OSError, ValueError): return None
+    def save(n, d): safe.swap(CACHE / f"{n}.json", json.dumps(d).encode())
+    done = []
+    for n in names:
+        if (d := saved("v_" + n)) is None: break
+        done.append(d)
+    had = len(done); pic = saved("pic_" + names[now])
+    if had < len(V) or pic is None:
+        cut = lambda d: d["info"]["cut"] + sum(n for _, n in d["info"]["keep"]); pack = meshpack.Pack([d["info"] for d in done], [base64.b64decode(d["part"])[:cut(d)] for d in done])
+        for k, d in enumerate(done):
+            if total(pack.P[pack.T[pack.mask(k)]]) != d["sum"]: raise SystemExit(f"{m['name']}: a saved result in {CACHE} is damaged. Delete v_{names[k]}.json there and build again.")
+        for f, o in src[had:]:
+            x = read_model.read(f, **o); pack.add(x); p = x.view(np.float32).reshape(-1, 3); done.append(dict(info=pack.info[-1], sum=total(x), count=len(x), box=[p.min(0).astype(float).tolist(), p.max(0).astype(float).tolist()]))
+        xyz, T = pack.P.view(np.float32).astype(float), pack.T
         home = lambda b: -np.array([(b[0][0] + b[1][0]) / 2, b[1][1] if line == "top" else b[0][1], (b[0][2] + b[1][2]) / 2])
         def lev(i):
-            z = np.zeros(int(has[i].sum()), np.uint8)
+            has = pack.mask(i); z = np.zeros(int(has.sum()), np.uint8)
             b = m["_h"][i]["p"]
             if b >= 0 and changes:
-                move = home(box[i]) - home(box[b]) if align == "center" else np.zeros(3)
-                new = ~has[b][has[i]] | bool(np.abs(move).max() > 0)
-                if new.any(): z[new] = far(xyz, T[has[b]], T[has[i]][new], move, L["change_levels"], f"{key}_{i}")
-            return z
-        with ThreadPoolExecutor(1 if sum(map(len, meshes)) > 8e6 else 3) as ex: Z = list(ex.map(lev, range(len(V))))
-        apart = [i for i in range(1, len(V)) if np.abs(sum(box[i]) - sum(box[0])).max() / 2 > .2 * (box[0][1] - box[0][0]).max()]
-        r = dict(info=info, sums=sums, count=[len(x) for x in meshes], parts=[b64(p + meshpack.squeeze(z.tobytes())) for p, z in zip(parts, Z)], pic=picture(xyz, T[has[m["_now"]]]), apart=apart, box=[[list(q) for q in b] for b in box],
-                 size=[[round(float(q), 2) for q in b[1] - b[0]] for b in box])
-        t = c.with_suffix(f".{time.time_ns()}"); t.write_text(json.dumps(r)); t.replace(c)
-    print(f"{m['name']}: {len(V)} version(s), {sum(map(len, r['parts'])) * .75 / 1e6:.1f} MB, newest is {' x '.join(str(r['size'][m['_now']][a]) for a in (1, 0, 2))} {L['unit']} (height x width x depth)", flush=True)
+                move = home(done[i]["box"]) - home(done[b]["box"]) if align == "center" else np.zeros(3); old = pack.mask(b)
+                new = ~old[has] | bool(np.abs(move).max() > 0)
+                if new.any(): z[new] = far(xyz, T[old], T[has][new], move, L["change_levels"], f"{names[i]}_{os.getpid()}")
+            done[i]["part"] = b64(pack.parts[i] + meshpack.squeeze(z.tobytes())); save("v_" + names[i], done[i])
+        with ThreadPoolExecutor(1 if sum(d["count"] for d in done) > 8e6 else 3) as ex: list(ex.map(lev, range(had, len(V))))
+        if pic is None: pic = picture(xyz, T[pack.mask(now)]); save("pic_" + names[now], pic)
+    box = [np.array(d["box"]) for d in done]
+    r = dict(info=[d["info"] for d in done], sums=[d["sum"] for d in done], count=[d["count"] for d in done], parts=[base64.b64decode(d["part"]) for d in done], pic=pic, box=[d["box"] for d in done],
+             apart=[i for i in range(1, len(V)) if np.abs(sum(box[i]) - sum(box[0])).max() / 2 > .2 * (box[0][1] - box[0][0]).max()], size=[[round(float(q), 2) for q in b[1] - b[0]] for b in box])
+    print(f"{m['name']}: {len(V)} version(s), {len(V) - had or 'none'} new to work out, {sum(map(len, r['parts'])) / 1e6:.1f} MB, newest is {' x '.join(str(r['size'][now][a]) for a in (1, 0, 2))} {L['unit']} (height x width x depth)", flush=True)
     if r["apart"] and align != "center": print(f'  NOTE: versions of {m["name"]} sit in different places. If that is not a real change, set "align": "center" on this model.')
     return dict(r, changes=changes, align=align)
 
@@ -139,7 +151,7 @@ def main():
     data = {}                                              # every piece once, named by its content, so an open page never mixes two builds and a browser keeps what did not change (so no build times in the data)
     def piece(b): n = hashlib.sha256(b).hexdigest()[:24]; data[n] = b; return [n, len(b)]
     for m, r in zip(L["models"], R):
-        parts = [piece(base64.b64decode(p)) for p in r["parts"]]; skins = {i: piece(b) for i, b in r["skin"].items()}
+        parts = [piece(p) for p in r["parts"]]; skins = {i: piece(b) for i, b in r["skin"].items()}
         page["models"].append(dict(name=m["name"], pieces=parts, skinned=skins, parts=r["info"], skins=r["table"], spots=m.get("spots", L.get("spots")), pic=r["pic"], nv=sum(q["new"] for q in r["info"]), count=r["count"], sums=r["sums"], changes=r["changes"], align=r["align"], now=m["_now"], box=r["box"],
                                    versions=[dict({k: v[k] for k in ("name", "date", "note", "picked_on", "why") if k in v}, **h) for v, h in zip(m["versions"], m["_h"])]))
     if arg.pins and not arg.site:
