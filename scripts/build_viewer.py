@@ -6,7 +6,7 @@ import argparse, base64, hashlib, inspect, json, os, shutil, struct, sys, tempfi
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import numpy as np
-import meshpack, read_model
+import meshpack, read_model, safe
 from history import history, text
 HERE = Path(__file__).resolve().parent
 CACHE = Path(tempfile.gettempdir()) / "model_viewer_cache"; CACHE.mkdir(exist_ok=True)
@@ -102,7 +102,9 @@ def model(L, m, base):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("library"); ap.add_argument("output", nargs="?"); ap.add_argument("--only", help="comma-separated model names"); ap.add_argument("--folder", action="store_true"); ap.add_argument("--site", action="store_true", help="for serve.py"); ap.add_argument("--pins", action="store_true", help="include the open pins from Claude; left out otherwise, because they are working notes"); ap.add_argument("--main", action="store_true", help="only the main line, without unused options")
-    arg = ap.parse_args(); t0 = time.time(); lib = Path(arg.library).resolve(); L = json.loads(lib.read_text(encoding="utf-8-sig"))
+    arg = ap.parse_args(); t0 = time.time(); lib = Path(arg.library).resolve()
+    if arg.site: import serve; turn = safe.only_one(serve.site(lib) / "building")      # a second build waits and reads the library after this one, so the newest library wins
+    L = json.loads(lib.read_text(encoding="utf-8-sig"))
     for k, d in dict(title="Models", output="viewer.html", unit="mm", line_up="bottom", change_levels=[0.01, 0.03, 0.1, 0.25]).items(): L.setdefault(k, d)
     if len(L["change_levels"]) != 4 or L["line_up"] not in ("top", "bottom"): raise SystemExit("change_levels needs 4 numbers; line_up is top or bottom")
     out = Path(arg.output).resolve() if arg.output else lib.parent / L["output"]
@@ -111,6 +113,12 @@ def main():
         want = [x.strip() for x in arg.only.split(",")]; miss = set(want) - {m["name"] for m in L["models"]}
         if miss: raise SystemExit("not in the library: " + ", ".join(sorted(miss)))
         L["models"] = [m for m in L["models"] if m["name"] in want]
+    try: safe.keep_copy(lib)
+    except OSError as e: print(f"NOTE: no copy of the library could be kept: {e}")
+    marked = [(m, v, (lib.parent / v["file"]).resolve()) for m in L["models"] for v in m["versions"] if v.get("fingerprint")]; now = safe.fingerprints(f for _, _, f in marked if f.exists())
+    if odd := [(m, v, f) for m, v, f in marked if f in now and now[f] != v["fingerprint"]]:
+        raise SystemExit("STOPPED: the file of a version changed since it was added, so its history would be wrong:\n" + "\n".join(f'  {m["name"]}, "{v["name"]}": {f}' for m, v, f in odd)
+                         + "\nIf the new content is right for that version: versions.py LIBRARY accept MODEL VERSION\nIf not: put the old file back, and save the new shape as a file and version of its own.")
     if not read_model.find_blender(): print('NOTE: Blender not found, so "Show changes" will be switched off.')
     for m in L["models"]:
         H = history(m["versions"])
@@ -133,7 +141,7 @@ def main():
     for m, r in zip(L["models"], R):
         parts = [piece(base64.b64decode(p)) for p in r["parts"]]; skins = {i: piece(b) for i, b in r["skin"].items()}
         page["models"].append(dict(name=m["name"], pieces=parts, skinned=skins, parts=r["info"], skins=r["table"], spots=m.get("spots", L.get("spots")), pic=r["pic"], nv=sum(q["new"] for q in r["info"]), count=r["count"], sums=r["sums"], changes=r["changes"], align=r["align"], now=m["_now"], box=r["box"],
-                                   versions=[dict({k: v[k] for k in ("name", "date", "note") if k in v}, **h) for v, h in zip(m["versions"], m["_h"])]))
+                                   versions=[dict({k: v[k] for k in ("name", "date", "note", "picked_on", "why") if k in v}, **h) for v, h in zip(m["versions"], m["_h"])]))
     if arg.pins and not arg.site:
         import comments
         have = {m["name"]: [v["name"] for v in m["versions"]] for m in L["models"]}; pins = [c for c in comments.public(comments.load(lib)["comments"]) if c.get("kind") == "pin" and c["status"] != "resolved"]
@@ -154,7 +162,7 @@ def main():
     blobs = "\n".join(f'<script type="text/plain" id="p{n}">{b64(x)}</script>' for n, x in data.items() if not arg.folder)
     h = (HERE / "viewer_template.html").read_text(encoding="utf-8").replace("__TITLE__", esc(L["title"])).replace("/*LIBRARY*/null", json.dumps(page).replace("<", "\\u003c")).replace("<!--DATA-->", blobs)
     t = out.with_suffix(".tmp"); t.write_text(h, encoding="utf-8"); t.replace(out)
-    if arg.site: out.with_name("build.txt").write_text(page["build"])
+    if arg.site: safe.swap(out.with_name("versions.json"), json.dumps([[m["name"], [v["name"] for v in m["versions"]]] for m in L["models"]]).encode()); out.with_name("build.txt").write_text(page["build"])
     mb = out.stat().st_size / 2**20; print(f"wrote {out}  {mb:.1f} MB in {time.time() - t0:.0f} s")
     if arg.folder: print(f"plus {d}  {sum((d / n).stat().st_size for n in keep) / 2**20:.0f} MB. Keep the page and this folder together.")
     elif mb > CHAT_LIMIT_MB: print(f"WARNING: over {CHAT_LIMIT_MB} MB, too big to send in chat. Use --main to leave out unused options, --only for a few models, or --folder. Do not simplify the models.")

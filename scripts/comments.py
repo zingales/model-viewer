@@ -16,7 +16,7 @@ both in the library's unit. --from is front, back, side, tilted, top, bottom or 
 import argparse, hashlib, json, os, shutil, subprocess, sys, tempfile, time
 from datetime import datetime
 from pathlib import Path
-import read_model
+import read_model, safe
 from history import history
 QUIET, MOST = 30, 5
 VIEWS = dict(front=(0, 0), back=(180, 0), side=(90, 0), tilted=(35, 20), top=(0, 89.9), bottom=(0, -89.9))
@@ -35,24 +35,7 @@ def load(lib):
 
 def change(lib, fn):
     """run fn on the comments and save, one writer at a time"""
-    f = _file(lib); lock = f.with_suffix(".lock")
-    for i in range(100):
-        try: os.close(os.open(lock, os.O_CREAT | os.O_EXCL)); break
-        except (FileExistsError, PermissionError):
-            try:
-                if time.time() - lock.stat().st_mtime > 20: lock.unlink()
-            except OSError: pass
-            time.sleep(.1)
-    else: raise RuntimeError("comments are locked")
-    try:
-        d = load(lib); r = fn(d); t = f.with_suffix(".tmp"); t.write_text(json.dumps(d, indent=1, ensure_ascii=False), encoding="utf-8")
-        for i in range(50):
-            try: t.replace(f); break
-            except PermissionError:
-                if i == 49: raise
-                time.sleep(.1)
-        return r
-    finally: lock.unlink(missing_ok=True)
+    return safe.change(_file(lib), lambda: load(lib), fn, lambda d: json.dumps(d, indent=1, ensure_ascii=False).encode())
 
 def find(d, i):
     c = next((c for c in d["comments"] if c["id"] == i), None)

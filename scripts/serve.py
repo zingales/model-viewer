@@ -11,7 +11,7 @@ import comments
 HERE = Path(__file__).resolve().parent
 PART = 1 << 20      # models are sent in parts of this size
 
-def code(): return hashlib.sha256((HERE / "serve.py").read_bytes() + (HERE / "comments.py").read_bytes()).hexdigest()[:16]      # so "start" can tell that a running server is out of date
+def code(): return hashlib.sha256(b"".join((HERE / f).read_bytes() for f in ("serve.py", "comments.py", "safe.py"))).hexdigest()[:16]      # so "start" can tell that a running server is out of date
 
 def site(lib):
     d = Path(tempfile.gettempdir()) / "model_viewer_cache" / ("site_" + hashlib.sha256(str(Path(lib).resolve()).encode()).hexdigest()[:12])
@@ -84,7 +84,10 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/sharing" and self.who() == "this computer": return self.send(200, dict(own=bool(s.ts and s.ts.poll() is None)))
         self.send(404, "Not found", "text/plain")
     def state(self):
-        s = self.server; self.send(200, dict(comments=comments.public(comments.load(s.lib)["comments"]), listening=listening(s.lib), build=(s.site / "build.txt").read_text()))
+        s = self.server
+        try: now = json.loads((s.site / "versions.json").read_text(encoding="utf-8"))      # which versions the newest build has, so an open page can name what is new
+        except (OSError, ValueError): now = []
+        self.send(200, dict(comments=comments.public(comments.load(s.lib)["comments"]), listening=listening(s.lib), build=(s.site / "build.txt").read_text(), versions=now))
     def do_POST(self):
         s = self.server; who = self.who(); n = int(self.headers.get("Content-Length") or 0); self.close_connection = True
         # the extra header can't be sent by another web page, so other sites can't post here through the user's browser
@@ -201,7 +204,7 @@ def main():
     if do == "stop":
         if not j: return print("not running")
         stop(); return print("stopped")
-    subprocess.run([sys.executable, "-B", str(HERE / "build_viewer.py"), str(lib), "--site"], check=True)
+    subprocess.run([sys.executable, "-B", str(HERE / "build_viewer.py"), str(lib), "--site"]).returncode and sys.exit("The build stopped (see above)" + (", so the page keeps showing the last good build." if j else "."))
     why = j and trouble(j, 2)
     if j and not why and j.get("code") == code(): return print(f"already running at {j['url']}, now with the new build")
     if j and taken(j):

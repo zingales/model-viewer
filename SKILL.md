@@ -16,7 +16,9 @@ A `library.json` in the project lists models, their versions (oldest first), wha
 
 ## Steps
 
-1. **Library.** Read `library.json` again before changing it, because another session may have. Add the new version last in its model, with its history (below): then the user's browser downloads only what is new in it. Replacing, removing or moving an earlier version means the later ones may be downloaded again. If there is no library: `python new_library.py FOLDER library.json "Title"` (subfolder = model, files inside = versions), or write it by hand when versions sit in parallel folders, such as `before/king.stl` and `after/king.stl`. Fix names, order and notes.
+1. **Library.** Add each new version with the command, not by hand:
+   `python versions.py library.json add "King" v2.stl --name "Thicker arms" --note "Arms are now 1.2 mm thick." --from "Original"`
+   It checks the entry, saves it last in its model, keeps a copy from before, and builds the live page again if one is running. For several options, put `--wait` on all but the last. If there is no library: `python new_library.py FOLDER library.json "Title"` (subfolder = model, files inside = versions), or write it by hand when versions sit in parallel folders, such as `before/king.stl` and `after/king.stl`. Fix names, order and notes. Read `library.json` again before any change by hand, because another session may have changed it. Replacing, removing or moving an earlier version means the user's browser may download the later ones again.
 2. **Build:** `python build_viewer.py library.json`. Needs numpy. Unchanged models come from a cache.
 3. **Check:** `node check_viewer.mjs viewer.html PICTURE_FOLDER`. Needs Node 22+ and Chrome or Edge. Compares every version with its source, tries the controls, saves pictures. Look at `1_start`: is it upright and facing front? If not, set `up` and `front`.
 4. **Send** the HTML file.
@@ -38,13 +40,17 @@ The list shows a tree: the main line runs straight down, and options hang off th
 | `from` | Name of the version it was made from. Left out = the one before it. `null` = from scratch |
 | `choice` | What a set of options is about, such as `"Blade thickness"`. Same `from` and `choice` = one set |
 | `picked` | `true` on the option the user chose |
+| `picked_on`, `why` | When the user chose it, and their reason. Shown in the list. Written by `pick` |
+| `fingerprint` | Written by `add`: the build stops if the file's content changes later |
 | `current` | `true` if the main line ends here. Otherwise it follows the last version |
 
-- Give options `from` and `choice` when you make them, without `picked`: they show "Not decided". When the user chooses, set `picked`, then make the next version `from` it. **Only the user picks.** Never mark one for them.
+- Give options `from` and `choice` when you make them, without `picked`: they show "Not decided". When the user chooses: `python versions.py library.json pick "King" "Medium texture" --why "Their reason, if they gave one"`, then make the next version `from` it. **Only the user picks.** Never mark one for them.
 - Keep unused options in the library. Seeing what was tried is the point.
 - Labels are worked out: 1, 2, 3 on the main line; options from step 2 are 2A, 2B, 2C; options made from 2B are 2B1, 2B2; work that went on from an unused 2A is 2A-1. Use these labels when talking to the user. They can shift when history is added earlier, so use names in files and `from`.
 - `from` must be the version it was truly built from. If unsure, count shared triangles between files instead of guessing.
 - "Show changes" compares a version with the one it was made from.
+- **"STOPPED: the file of a version changed"**: someone wrote over an old version's file. The live page keeps the last good build. Usually the old file should come back and the new shape become a version of its own. Only if the new content is right for that version: `versions.py library.json accept "King" "Thicker arms"`. Versions without a fingerprint are not checked, and neither is a `render` file.
+- `library_backups` beside the library holds its newest 100 dated copies, one for each change, also by hand. To go back, copy one over `library.json`.
 
 ```json
 {"name": "Light texture",  "from": "Deeper flames", "choice": "Hilt texture", "file": "light.stl"},
@@ -65,7 +71,7 @@ python serve.py library.json stop
 
 1. `start`, give the user the link, and start `wait` in the background (it can be stopped after 2 hours; start it again, nothing is lost). Tell them the page keeps running until `stop` or a restart of this computer.
 2. When `wait` exits, it prints each comment with its point **in the source file's own coordinates**, the circle's radius (in `unit`) and a picture of what the user saw. Look at the picture. Start `wait` again.
-3. Do the work, add the new version to `library.json`, and run `start` again: it rebuilds, and the open page offers a reload. Then `reply` to each comment, with `--done` when it is dealt with.
+3. Do the work and `add` the new version: that builds the page again, and the open page shows a button that names it. Pressing it opens the new version beside the one it was made from, and keeps the user's angle, zoom, cut and unsaved text. After other changes to the library, run `start` again. Then `reply` to each comment, with `--done` when it is dealt with.
 
 - Comments and pins sit in `comments.json` and `comments\` beside the library. `list` shows open ones, `list --all` everything. Saving sends: there is no send button. The user can change or delete a comment until `wait` or you have read it.
 - The page tells the user whether a `wait` is running. Keep one running while you expect answers. If none runs, nothing is lost: `list`, or the next `wait`, brings it.
@@ -100,7 +106,7 @@ python comments.py library.json resolve 7 "Decided: round"
 - **Never write an answer for the user**, and never edit `comments.json` by hand.
 - Files to send leave pins out, because they are working notes. Add `--pins` to `build_viewer.py` only if the user wants them in.
 
-After changing these scripts, run `python check_pins.py library.json PICTURE_FOLDER` as well as `check_viewer.mjs`. It works on a small temporary copy.
+After changing these scripts, run `python check_pins.py library.json PICTURE_FOLDER` and `python check_versions.py PICTURE_FOLDER` as well as `check_viewer.mjs`. Both work on small temporary libraries.
 
 ## library.json
 
